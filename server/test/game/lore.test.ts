@@ -29,6 +29,12 @@ describe("the words a search compares", () => {
     expect(terms("agencies agency")).toEqual(["agenc", "agenc"]);
     expect(normalize("Initiative")).toBe(normalize("initiatives"));
   });
+
+  it("keeps Initiative apart from initiation and initiates, which the stemmer would make one word", () => {
+    expect(normalize("Initiative")).toBe("initiative");
+    expect(normalize("initiation")).not.toBe(normalize("Initiative"));
+    expect(normalize("initiate")).not.toBe(normalize("Initiative"));
+  });
 });
 
 describe("searching the rulebooks", () => {

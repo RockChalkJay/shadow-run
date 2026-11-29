@@ -32,6 +32,8 @@ const STOP = new Set(
 export function normalize(word: string): string | null {
   const w = word.toLowerCase();
   if (w.length < 3 || STOP.has(w)) return null;
+  // The stemmer makes initiative one word with initiate and initiation, which in this game are different things.
+  if (w.startsWith("initiativ")) return "initiative";
   return stemmer(w);
 }
 
