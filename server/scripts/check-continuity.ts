@@ -11,7 +11,6 @@
 import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ServerEvent } from "@shadow-run/shared";
 import { parseEffort } from "../src/config.js";
 import { MEMORY_FILES, parseNpcs, parseSessions, parseThreads } from "../src/game/campaignMemory.js";
 import { demoParty } from "../src/game/demoParty.js";
@@ -29,7 +28,6 @@ const note = (text: string) => console.log(`  ${text}`);
 let cost = 0;
 let usage = "unknown";
 const toolCalls: string[] = [];
-const events: ServerEvent[] = [];
 
 /** Watches the driver's events for cost, usage and which tools the GM used, without changing anything. */
 const tap = (inner: GmDriver): GmDriver => ({
@@ -87,7 +85,7 @@ const HAND = ["HAND: keep the tone dry and gritty.", "HAND: never show their fac
 
 async function open(store: CampaignStore) {
   const real = await ClaudeGmDriver.start({ party: demoParty, model, effort, ...(process.env.CLAUDE_BIN && { claudeBin: process.env.CLAUDE_BIN }) });
-  const session = await GameSession.create({ store, party: demoParty, driver: tap(real), emit: (e) => events.push(e) });
+  const session = await GameSession.create({ store, party: demoParty, driver: tap(real), emit: () => {} });
   return { session, close: async () => (await session.close(), await real.close()) };
 }
 
@@ -202,7 +200,7 @@ async function main() {
   const again = await turn("asking about the offer again", store, session, () =>
     session.say("doc", "I ask Mr. Kesler to repeat the offer, and the payment, so there is no confusion."),
   );
-  if (payment) check("the pay is the same as in session 1", new RegExp(payment.replace(/(\d)(?=(\d{3})+$)/g, "$1,?")).test(again), `session 1 said ${payment}`);
+  if (payment) check("the pay is the same as in session 1", new RegExp(`(?<![\\d,])${payment.replace(/(\d)(?=(\d{3})+$)/g, "$1,?")}(?![\\d])`).test(again), `session 1 said ${payment}`);
   await clearRolls(store, session);
 
   // ---- nothing the owner wrote was lost ----
