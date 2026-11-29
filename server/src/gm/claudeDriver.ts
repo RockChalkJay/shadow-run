@@ -1,6 +1,6 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CharacterSheet } from "@shadow-run/shared";
+import type { CharacterSheet, GmEvent } from "@shadow-run/shared";
 import type { EdgeCatalog } from "../rules/index.js";
 import { runGmTurn, type GmTurnOptions } from "./claudeProcess.js";
 import type { GmDriver, GmTurnContext, GmTurnInput, ToolReply } from "./driver.js";
@@ -93,15 +93,22 @@ export class ClaudeGmDriver implements GmDriver {
       const fresh = ctx.resumeId === undefined;
       const brief = fresh ? ((await ctx.brief?.()) ?? "") : "";
       const recap = fresh ? ctx.recap() : "";
-      await this.attempt(brief || recap ? startOverPrompt(brief, recap, input.text) : input.text, ctx, ctx.resumeId);
+      await this.attempt(brief || recap ? startOverPrompt(brief, recap, input.text) : input.text, ctx, ctx.resumeId, input.text);
     } finally {
       this.current = null;
     }
   }
 
-  private async attempt(prompt: string, ctx: GmTurnContext, sessionId: string | undefined): Promise<void> {
-    let sawSession = false;
+  /**
+   * Runs the turn once. If the model calls a tool the CLI says it does not have, it could not see the GM's tools, and a conversation
+   * that has been told so keeps failing; so the turn is stopped at once, before the GM narrates the failure, and tried once more in a
+   * new conversation, told what it had already said. The conversation's id is passed on only once the turn is known to have its tools.
+   */
+  private async attempt(prompt: string, ctx: GmTurnContext, sessionId: string | undefined, text: string, retried = false): Promise<void> {
+    let session: Extract<GmEvent, { type: "session" }> | undefined;
     let produced = false;
+    let said = "";
+    let missing: string | undefined;
     let failure: string | undefined;
 
     for await (const event of runGmTurn({
@@ -121,16 +128,36 @@ export class ClaudeGmDriver implements GmDriver {
         failure = event.message;
         continue;
       }
-      if (event.type === "session") sawSession = true;
+      if (event.type === "tool_missing") {
+        missing = event.name;
+        break;
+      }
+      if (event.type === "session") {
+        session = event;
+        continue;
+      }
+      if (event.type === "text") said += event.text;
       if (event.type === "text" || event.type === "tool_use") produced = true;
       ctx.onEvent(event);
     }
 
+    if (missing !== undefined) {
+      const loaded = session?.tools ? session.tools.join(", ") || "none" : "not reported";
+      const servers = session?.mcpServers?.map((s) => `${s.name} ${s.status}`).join(", ") || "not reported";
+      console.warn(`The GM called "${missing}", which the claude CLI says it does not have. Tools it reported: ${loaded}. Tool servers: ${servers}.`);
+      if (!retried && !ctx.signal.aborted) {
+        const begun = said.trim() ? `You had already begun this turn, and the table heard:\n${said.trim()}\nCarry on from there without saying it again.` : "";
+        return this.attempt(startOverPrompt((await ctx.brief?.()) ?? "", ctx.recap(), [text, begun].filter(Boolean).join("\n\n")), ctx, undefined, text, true);
+      }
+      throw new Error("The GM could not use its tools (the claude CLI did not give them to it), so it could not roll or keep track of anything. Retry; if it keeps happening, restart the server.");
+    }
+    if (session) ctx.onEvent(session);
+
     if (failure !== undefined) {
       // A session the CLI no longer has is not the table's problem: start over from what was said.
-      if (sessionId !== undefined && !sawSession && LOST_SESSION.test(failure) && !ctx.signal.aborted) {
+      if (sessionId !== undefined && !session && LOST_SESSION.test(failure) && !ctx.signal.aborted) {
         console.warn("The GM's earlier session is gone; starting a new one from the transcript.");
-        return this.attempt(startOverPrompt((await ctx.brief?.()) ?? "", ctx.recap(), prompt), ctx, undefined);
+        return this.attempt(startOverPrompt((await ctx.brief?.()) ?? "", ctx.recap(), prompt), ctx, undefined, text, retried);
       }
       throw new Error(failure);
     }
