@@ -150,6 +150,28 @@ describe("the NPC tracker", () => {
     expect(parseNpcs(FILE, after)).toEqual([{ name: "Mr. Smith", role: "Fixer", status: "Burned", stats: "PR 3", notes: "Pays on time" }]);
   });
 
+  it("adds a new note after what the row already says, the owner's words included, and never replaces them", () => {
+    // As in the first real check: the owner's note on Mama Rose was lost when the GM updated her.
+    const table = "| Name | Role/Affiliation | Status | Notes |\n| --- | --- | --- | --- |\n| Mama Rose | Runs the noodle stand | Ally | knows everyone's order |\n";
+    const after = withNpc(FILE, table, { name: "Mama Rose", role: "Runs the noodle stand in Redmond", notes: "Distrusts Kesler." });
+    expect(parseNpcs(FILE, after)[0]).toMatchObject({ role: "Runs the noodle stand in Redmond", status: "Ally", notes: "knows everyone's order. Distrusts Kesler." });
+    const again = withNpc(FILE, after, { name: "mama rose", notes: "Offered the back door." });
+    expect(parseNpcs(FILE, again)[0]!.notes).toBe("knows everyone's order. Distrusts Kesler. Offered the back door.");
+  });
+
+  it("does not add a note the row already has, whatever the capitals or spacing, nor an empty one", () => {
+    const one = withNpc(FILE, NPCS, { name: "Mr. Smith", notes: "Pays on time" });
+    expect(withNpc(FILE, one, { name: "Mr. Smith", notes: "pays   ON time" })).toBe(one);
+    expect(withNpc(FILE, one, { name: "Mr. Smith", notes: "  " })).toBe(one);
+  });
+
+  it("starts the notes of a row that had none with the note given, and keeps a note that ends in its own punctuation as it is", () => {
+    const one = withNpc(FILE, NPCS, { name: "Mr. Smith", role: "Fixer" });
+    const two = withNpc(FILE, one, { name: "Mr. Smith", notes: "Owes the team?" });
+    expect(parseNpcs(FILE, two)[0]!.notes).toBe("Owes the team?");
+    expect(parseNpcs(FILE, withNpc(FILE, two, { name: "Mr. Smith", notes: "Maybe." }))[0]!.notes).toBe("Owes the team? Maybe.");
+  });
+
   it("keeps the rows it was not asked about, cell for cell", () => {
     const table = "| Name | Role | Status | Notes |\n| --- | --- | --- | --- |\n| Ana | Doc | Ally | stitches runners |\n| Bo | Cop | Enemy | on the take |\n";
     const after = withNpc(FILE, table, { name: "Cy", status: "Alive" });

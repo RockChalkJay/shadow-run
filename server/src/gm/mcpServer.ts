@@ -194,7 +194,8 @@ function buildServer(handlers: GmToolHandlers): McpServer {
         "a later scene or session as the same person. Use it when a named character first matters to the story (they speak " +
         "to the party, are hired, hunted or hurt) and whenever where they stand changes: their status (Alive, Dead, Burned, " +
         "Ally, Enemy or Unknown), who they work for, what they want. For anyone who may fight or roll, give stats such as " +
-        "\"PR 3, Body 3, Willpower 4\" and use the same numbers whenever they return. Only what you give is changed. Do not " +
+        "\"PR 3, Body 3, Willpower 4\" and use the same numbers whenever they return. Only what you give is changed; notes are " +
+        "added after what is already written, never in place of it, so give only what is new. Do not " +
         "note nameless grunts. Never mention the notes to the players.",
       inputSchema: NoteNpcInput.shape,
     },

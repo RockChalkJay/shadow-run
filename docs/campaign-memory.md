@@ -51,7 +51,7 @@ The number is the next after the highest in the file, and a number is used once.
 
 The GM keeps the notes with three tools, and is told in its instructions when to use them:
 
-- `note_npc` writes a named character into the tracker (role, status, stats such as "PR 3, Body 3, Willpower 4", notes) or updates what is written; only what it gives is changed. A named character the GM first brings into a fight or hurts is also listed at once, with the Body and Willpower it gave, even if it never writes them up. Nameless grunts are not listed.
+- `note_npc` writes a named character into the tracker (role, status, stats such as "PR 3, Body 3, Willpower 4", notes) or updates what is written; only what it gives is changed, and its notes are added after what the row already says (yours included), never in place of it. A named character the GM first brings into a fight or hurts is also listed at once, with the Body and Willpower it gave, even if it never writes them up. Nameless grunts are not listed.
 - `note_thread` writes a plot thread as its title, a status (active, dormant, resolved) and a sentence or two, or updates the one of that title.
 - `recall` reads the notes back: one character, everyone, the threads, or the last few sessions.
 
