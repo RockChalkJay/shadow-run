@@ -229,6 +229,21 @@ describe("burned Edge", () => {
     await again.close();
   });
 
+  it("has the saved Edge points match the live ones after each way Edge changes, so a restart loses nothing", async () => {
+    const t = await table();
+    const saved = async () => Object.fromEntries(Object.entries((await t.store.loadState())!.edge).map(([id, e]) => [id, e.points]));
+    const live = () => Object.fromEntries(t.session.snapshot().edge.map((e) => [e.id, e.points]));
+    await t.startFight();
+    expect(await saved()).toEqual(live());
+    await t.gm((tools) => tools.awardEdge({ characterId: "kira", reason: "A decisive move" }));
+    expect(live().kira).toBe(3 + 1);
+    expect(await saved()).toEqual(live());
+    await t.gm((tools) => tools.requestRoll(rollInput()));
+    await t.smackdown();
+    expect(live().kira).toBe(0);
+    expect(await saved()).toEqual(live());
+  });
+
   it("lowers the cap on the Edge a fight leaves a player with", async () => {
     const t = await table();
     await t.startFight();
