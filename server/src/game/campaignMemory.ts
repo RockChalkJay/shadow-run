@@ -338,7 +338,7 @@ export function withMission(text: string, mission: { title: string; plan?: strin
   const shelve: string[] = [];
   if (old && at !== -1 && (mission.done || !same)) {
     const how = mission.done ? `finished ${date}` : `set aside ${date}`;
-    const plan = mission.done && mission.plan !== undefined ? mission.plan : old.plan;
+    const plan = mission.done && mission.plan !== undefined ? inBody(mission.plan) : old.plan;
     shelve.push(`### ${old.title} (${how})`, "", plan, ...(mission.done && mission.outcome ? ["", `**Outcome:** ${oneLine(mission.outcome)}`] : []));
   }
   if (at !== -1) {
@@ -347,7 +347,8 @@ export function withMission(text: string, mission: { title: string; plan?: strin
     while (lines.length > 0 && lines.at(-1)!.trim() === "") lines.pop();
   }
   if (!mission.done) {
-    const block = [`## Active mission: ${title}`, "", (mission.plan ?? "").trim()];
+    // A heading in the plan is escaped, as in the log, so it cannot split the section.
+    const block = [`## Active mission: ${title}`, "", inBody(mission.plan ?? "")];
     const finished = lines.findIndex((line) => FINISHED.test(line));
     if (finished === -1) lines = [...lines, "", ...block];
     else lines = [...lines.slice(0, finished), ...block, "", ...lines.slice(finished)];

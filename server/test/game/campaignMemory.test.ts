@@ -479,6 +479,18 @@ describe("the GM's mission notes", () => {
     expect(withMission("# Mission Notes\n", { title: "The Heist", done: true }, DATE)).toBe("# Mission Notes\n");
   });
 
+  it("escapes headings in a plan, so a structured plan stays one section and is read back whole", () => {
+    const plan = "Renraku wants it.\n\n## Opposition\n\nTwo guards, PR 3.\n\n# The twist\n\nThe case is empty.";
+    const one = withMission("", { title: "The Courier", plan }, DATE);
+    expect(parseMission(one)!.plan).toContain("The case is empty.");
+    const two = withMission(one, { title: "The Courier", plan: "Shorter plan." }, DATE);
+    expect(two).not.toContain("Two guards");
+    expect(two).not.toContain("The case is empty.");
+    const done = withMission(two, { title: "The Courier", done: true, plan: "## What happened\n\nIt went wrong." }, DATE);
+    expect(done).toContain("\\## What happened");
+    expect(parseMission(withMission(done, { title: "Next", plan: "Next plan." }, DATE))).toEqual({ title: "Next", plan: "Next plan." });
+  });
+
   it("keeps every word the owner wrote around it, and adds finished missions after the earlier ones", () => {
     const owner = "# Mission Notes\n\nMy own reminder: keep it grim.\n\n## Active mission: Old Job\n\nOld plan.\n\n## Ideas\n\n- a dragon, someday\n\n## Finished missions\n\n### Ghost Train (finished 2026-03-22)\n\nDone by hand.\n";
     const after = withMission(owner, { title: "The Courier", plan: "Courier plan." }, DATE);
