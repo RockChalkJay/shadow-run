@@ -18,6 +18,8 @@ describe("the words a search compares", () => {
   it("lowers the case, drops little words and short ones, and takes a plural's s and a possessive off", () => {
     expect(terms("The Edge points of a Fixer's crew, and Dragons")).toEqual(["edge", "point", "fixer", "crew", "dragon"]);
     expect(terms("is it up to me")).toEqual([]);
+    expect(terms("How many Edge points?")).toEqual(["edge", "point"]);
+    expect(terms("glitches agencies boxes classes rules points glass")).toEqual(["glitch", "agency", "box", "class", "rule", "point", "glass"]);
     expect(terms("Raz's deck")).toEqual(["raz", "deck"]);
     expect(terms("glass boss")).toEqual(["glass", "boss"]);
   });
@@ -31,23 +33,19 @@ describe("searching the rulebooks", () => {
     expect(index.search("critical glitch")[0]).toMatchObject({ book: "Companion", page: 1 });
   });
 
-  it("ranks a page with a rare word above a page that repeats a common one", () => {
-    expect(index.search("gear glitch")[0]).toMatchObject({ book: "Companion", page: 1 });
-  });
-
-  it("weighs a word few pages have above a word every page has", () => {
+  it("weighs a word few pages have above a word every page has (BM25, from MiniSearch)", () => {
     const idx = new LoreIndex([{ book: "Core", pages: [`street ${"street ".repeat(39)}`, "arcology", "street here", "street there"] }]);
     expect(idx.search("street arcology")[0]).toMatchObject({ page: 2 });
-  });
-
-  it("puts a page with the query's words together, in its order, above one with them apart", () => {
-    const idx = new LoreIndex([{ book: "Core", pages: ["armor is here rating there ok", "armor rating is here there ok"] }]);
-    expect(idx.search("armor rating")[0]).toMatchObject({ page: 2 });
   });
 
   it("copes with a page that is one enormous word", () => {
     const [hit] = new LoreIndex([{ book: "Core", pages: [`start ${"x".repeat(2000)} edge end`] }]).search("edge");
     expect(hit!.text.length).toBeLessThanOrEqual(LORE_PASSAGE_CHARS + 2);
+  });
+
+  it("finds a word whatever its capitals, and in the plural or the singular", () => {
+    expect(index.search("GLITCHES")[0]).toMatchObject({ book: "Companion", page: 1 });
+    expect(index.search("point")[0]).toMatchObject({ book: "Core", page: 2 });
   });
 
   it("gives at most three passages, and none for a query with nothing to match", () => {

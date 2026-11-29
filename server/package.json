@@ -18,6 +18,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.20.0",
     "@shadow-run/shared": "*",
+    "minisearch": "^7.2.0",
     "ws": "^8.22.1",
     "zod": "^4.0.0"
   },

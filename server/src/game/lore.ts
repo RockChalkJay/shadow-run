@@ -1,5 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import MiniSearch from "minisearch";
 
 /** One rulebook as indexed: its name for the GM, and the text of each page, in order (page 1 first). */
 export interface LoreBook {
@@ -19,78 +20,54 @@ export const LORE_PASSAGES = 3;
 export const LORE_PASSAGE_CHARS = 600;
 
 const STOP = new Set(
-  "the and for are but not you your with that this from have has had was were will would can could its their they them what which when where who how does did into out any all one two about than then also only over such upon per via get gets".split(" "),
+  "the and for are but not you your with that this from have has had was were will would can could its their they them what which when where who how does did into out any all one two about than then also only over such upon per via get gets many much some there here very more most other each every".split(" "),
 );
 
-/** The words a search compares: lower case, at least three letters, a plural's s taken off, and the little words dropped. */
+/**
+ * One word as a search compares it: lower case, at least three letters, the little words dropped, and a plural made singular (a few
+ * plain rules, not a full stemmer: glitches to glitch, agencies to agency, points to point).
+ * Null for a word that should not be searched on. It is used for the index, for the query and for finding the words in a passage.
+ */
+export function normalize(word: string): string | null {
+  const w = word.toLowerCase();
+  if (w.length < 3 || STOP.has(w)) return null;
+  if (w.length > 4 && w.endsWith("ies")) return `${w.slice(0, -3)}y`;
+  if (w.length > 4 && /(ch|sh|ss|x|z)es$/.test(w)) return w.slice(0, -2);
+  return w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w;
+}
+
+/** The words a search compares in a text, in order. */
 export function terms(text: string): string[] {
-  return (text.toLowerCase().match(/[a-z][a-z'’-]*[a-z]|[a-z]{2,}/g) ?? [])
-    .map((w) => w.replace(/['’]s$/, "").replace(/[’']/g, ""))
-    .filter((w) => w.length >= 3 && !STOP.has(w))
-    .map((w) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
+  return text.split(/[\s\p{P}\p{S}]+/u).flatMap((word) => normalize(word) ?? []);
 }
 
-interface IndexedPage {
-  book: string;
-  page: number;
-  text: string;
-  counts: Map<string, number>;
-  /** How many words the page has, for telling a long page from a short one. */
-  length: number;
-}
-
-const K1 = 1.2;
-const B = 0.75;
-
-/** The books as pages with their word counts, ready to search. */
+/** The books as pages, searched with MiniSearch (BM25 ranking; a rare word counts for more, and a long page does not win for its length). */
 export class LoreIndex {
-  private readonly pages: IndexedPage[];
-  /** In how many pages each word appears, so a rare word counts for more than a common one. */
-  private readonly pagesWith = new Map<string, number>();
-  private readonly averageLength: number;
+  private readonly pages: Array<{ book: string; page: number; text: string }>;
+  private readonly search_: MiniSearch;
 
   constructor(books: readonly LoreBook[]) {
-    this.pages = books.flatMap((b) =>
-      b.pages.map((text, i) => {
-        const counts = new Map<string, number>();
-        const words = terms(text);
-        for (const w of words) counts.set(w, (counts.get(w) ?? 0) + 1);
-        return { book: b.book, page: i + 1, text, counts, length: words.length };
-      }),
-    );
-    for (const p of this.pages) for (const w of p.counts.keys()) this.pagesWith.set(w, (this.pagesWith.get(w) ?? 0) + 1);
-    this.averageLength = this.pages.length === 0 ? 1 : Math.max(1, this.pages.reduce((sum, p) => sum + p.length, 0) / this.pages.length);
+    this.pages = books.flatMap((b) => b.pages.map((text, i) => ({ book: b.book, page: i + 1, text })));
+    this.search_ = new MiniSearch({
+      fields: ["text"],
+      idField: "id",
+      processTerm: (term) => normalize(term),
+    });
+    this.search_.addAll(this.pages.map((p, id) => ({ id, text: p.text })));
   }
 
   get size(): number {
     return this.pages.length;
   }
 
-  /**
-   * The pages that best answer a query, ranked the usual way for text search (BM25): a word that few pages have counts for more, a
-   * word repeated counts for a little more, and a long page does not win just for being long. Words that appear together in the
-   * query's order add a little.
-   */
+  /** The pages that best answer a query, best first, each as the stretch of the page that holds most of the query's words. */
   search(query: string, limit = LORE_PASSAGES): LorePassage[] {
-    const wanted = [...new Set(terms(query))];
-    if (wanted.length === 0) return [];
-    const phrase = wanted.length > 1 ? terms(query).join(" ") : "";
-    const n = this.pages.length;
-    const scored = this.pages
-      .map((p) => {
-        let score = 0;
-        for (const w of wanted) {
-          const tf = p.counts.get(w);
-          if (!tf) continue;
-          const idf = Math.log(1 + (n - this.pagesWith.get(w)! + 0.5) / (this.pagesWith.get(w)! + 0.5));
-          score += (idf * tf * (K1 + 1)) / (tf + K1 * (1 - B + (B * p.length) / this.averageLength));
-        }
-        if (score > 0 && phrase && terms(p.text).join(" ").includes(phrase)) score *= 1.5;
-        return { p, score };
-      })
-      .filter((s) => s.score > 0)
-      .sort((a, b) => b.score - a.score || a.p.page - b.p.page);
-    return scored.slice(0, limit).map(({ p }) => ({ book: p.book, page: p.page, text: bestWindow(p.text, wanted) }));
+    // Any word may match, and the best pages have most of them; matching the beginnings of longer words floods the results with common ones.
+    const found = this.search_.search(query, { combineWith: "OR" });
+    return found.slice(0, limit).map((hit) => {
+      const p = this.pages[hit.id as number]!;
+      return { book: p.book, page: p.page, text: bestWindow(p.text, hit.terms) };
+    });
   }
 }
 
