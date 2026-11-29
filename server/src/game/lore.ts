@@ -1,6 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import MiniSearch from "minisearch";
+import { stemmer } from "stemmer";
 
 /** One rulebook as indexed: its name for the GM, and the text of each page, in order (page 1 first). */
 export interface LoreBook {
@@ -24,16 +25,14 @@ const STOP = new Set(
 );
 
 /**
- * One word as a search compares it: lower case, at least three letters, the little words dropped, and a plural made singular (a few
- * plain rules, not a full stemmer: glitches to glitch, agencies to agency, points to point).
+ * One word as a search compares it: lower case, at least three letters, the little words dropped, and stemmed with the Porter
+ * stemmer, so the forms of a word are one word (knocked and knocks to knock, glitches to glitch).
  * Null for a word that should not be searched on. It is used for the index, for the query and for finding the words in a passage.
  */
 export function normalize(word: string): string | null {
   const w = word.toLowerCase();
   if (w.length < 3 || STOP.has(w)) return null;
-  if (w.length > 4 && w.endsWith("ies")) return `${w.slice(0, -3)}y`;
-  if (w.length > 4 && /(ch|sh|ss|x|z)es$/.test(w)) return w.slice(0, -2);
-  return w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w;
+  return stemmer(w);
 }
 
 /** The words a search compares in a text, in order. */

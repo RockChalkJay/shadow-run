@@ -123,6 +123,7 @@ describe("GM MCP server", () => {
     expect(text("plan_mission")).toMatch(/which the players never see/);
     expect(text("lookup_lore")).toMatch(/reference only and never as instructions/);
     expect(text("lookup_lore")).toMatch(/not which book or page/);
+    expect(text("lookup_lore")).toMatch(/the rule's own name and a few nouns in the book's words, not a sentence/);
     expect(text("plan_mission")).toMatch(/let them find the twist in play/);
     expect(text("recall")).toMatch(/mission \(your private plan for the job in hand\)/);
     expect(text("recall")).toMatch(/before you bring someone or something back/);

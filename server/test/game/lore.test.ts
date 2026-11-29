@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { bestWindow, formatLore, loadLoreBooks, loreFileName, LoreIndex, LORE_PASSAGE_CHARS, terms } from "../../src/game/lore.js";
+import { bestWindow, formatLore, loadLoreBooks, loreFileName, LoreIndex, LORE_PASSAGE_CHARS, normalize, terms } from "../../src/game/lore.js";
 import { newSession, toolRunner } from "../helpers.js";
 
 const filler = (n: number, word = "street") => Array.from({ length: n }, (_, i) => `${word}${i % 7}`).join(" ");
@@ -15,13 +15,19 @@ const books = [
 ];
 
 describe("the words a search compares", () => {
-  it("lowers the case, drops little words and short ones, and takes a plural's s and a possessive off", () => {
-    expect(terms("The Edge points of a Fixer's crew, and Dragons")).toEqual(["edge", "point", "fixer", "crew", "dragon"]);
+  it("lowers the case, drops little words and short ones, and stems what is left, the same way for the books and the question", () => {
+    // Stems are not words ("edge" is "edg"); they only have to be the same for every form of a word.
+    expect(terms("The Edge points of a Fixer's crew, and Dragons")).toEqual(["edg", "point", "fixer", "crew", "dragon"]);
     expect(terms("is it up to me")).toEqual([]);
-    expect(terms("How many Edge points?")).toEqual(["edge", "point"]);
-    expect(terms("glitches agencies boxes classes rules points glass")).toEqual(["glitch", "agency", "box", "class", "rule", "point", "glass"]);
+    expect(terms("How many Edge points?")).toEqual(["edg", "point"]);
     expect(terms("Raz's deck")).toEqual(["raz", "deck"]);
-    expect(terms("glass boss")).toEqual(["glass", "boss"]);
+  });
+
+  it("makes the forms of a word one word, so a question in other forms finds the book's", () => {
+    expect(terms("knocked knock knocks")).toEqual(["knock", "knock", "knock"]);
+    expect(terms("glitches glitch")).toEqual(["glitch", "glitch"]);
+    expect(terms("agencies agency")).toEqual(["agenc", "agenc"]);
+    expect(normalize("Initiative")).toBe(normalize("initiatives"));
   });
 });
 

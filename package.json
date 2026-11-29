@@ -14,6 +14,7 @@
     "play": "npm run play --workspace server",
     "check:gm": "npm run check:gm --workspace server",
     "lore:index": "npm run lore:index --workspace server",
+    "lore:eval": "npm run lore:eval --workspace server",
     "check:continuity": "npm run check:continuity --workspace server",
     "scenario:save": "npm run scenario:save --workspace server --",
     "character:schema": "npm run character:schema --workspace server",
