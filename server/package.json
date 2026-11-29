@@ -8,6 +8,7 @@
     "dev": "tsx src/index.ts",
     "play": "tsx scripts/play-cli.ts",
     "check:gm": "tsx scripts/check-gm.ts",
+    "lore:index": "tsx scripts/lore-index.ts",
     "check:continuity": "tsx scripts/check-continuity.ts",
     "scenario:save": "tsx scripts/save-scenario.ts",
     "character:schema": "tsx scripts/character-schema.ts",

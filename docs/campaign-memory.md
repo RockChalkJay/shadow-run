@@ -50,11 +50,12 @@ The number is the next after the highest in the file, and a number is used once.
 
 ## What the GM does with them
 
-The GM keeps the notes with these tools, and is told in its instructions when to use them:
+The GM keeps the notes with these tools (and has one more, `lookup_lore`, for the rulebooks), and is told in its instructions when to use them:
 
 - `note_npc` writes a named character into the tracker (role, status, stats such as "PR 3, Body 3, Willpower 4", notes) or updates what is written; only what it gives is changed, and its notes are added after what the row already says (yours included), never in place of it. A named character the GM first brings into a fight or hurts is also listed at once, with the Body and Willpower it gave, even if it never writes them up. Nameless grunts are not listed.
 - `note_thread` writes a plot thread as its title, a status (active, dormant, resolved) and a sentence or two, or updates the one of that title.
 - `plan_mission` writes the GM's private plan for the job in hand into `mission-notes.md` before it narrates: the objective and who really wants it, the opposition with stats, the places, the complications, the twist and how it can end. The GM plans when a session begins with no plan for the mission in hand, or when the table says what it wants the session to be about. The same title updates the plan; a new title moves the old plan under `## Finished missions` as set aside, and finishing a mission (with its outcome) moves it there as finished, so no plan is ever lost. The players never see the plan: it is only in the tool call and the file. The file is in your campaign folder, so if you play as well as run the table, do not open it unless you want the spoilers.
+- `lookup_lore` looks a rule or a detail of the setting up in your rulebooks (see "Rulebook lookups for the GM" in the README): a few words in, up to three short quoted passages out. It is not one of the notes.
 - `recall` reads the notes back: one character, everyone, the threads, the last few sessions, or the mission plan.
 
 When the GM starts a new conversation (the first turn of a campaign, or after its earlier session was lost) it is told what the notes hold before anything else: the threads, a line for each character, how the last session ended and the plan for the mission in hand, cut to a few thousand characters, with `recall` for the rest. A GM whose conversation goes on is not told again. If the notes cannot be read or saved (a table that cannot be rewritten, say), the GM is told only that they cannot be used and to carry on, and the table's story shows the reason.

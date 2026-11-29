@@ -22,6 +22,8 @@ export interface Config {
   gmModel: string;
   gmEffort?: Effort;
   claudeBin?: string;
+  /** Where `npm run lore:index` wrote the rulebooks' text, for the GM's lookups. */
+  loreDir: string;
 }
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -70,6 +72,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: port("PORT", env.PORT, 8787),
     devPort: port("WEB_PORT", env.WEB_PORT, 5173),
     campaignsDir: env.SHADOWRUN_CAMPAIGNS ?? join(repoRoot, "campaigns"),
+    loreDir: join(env.SHADOWRUN_RULES ?? join(repoRoot, "docs", "rules"), ".text"),
     scenariosDir: env.SHADOWRUN_SCENARIOS ?? join(repoRoot, "scenarios"),
     campaign,
     ...(scenario !== undefined && { scenario }),
