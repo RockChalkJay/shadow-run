@@ -156,6 +156,14 @@ describe("the GM's lookup_lore tool", () => {
     expect(await t.run(t.session, (ctx) => ctx.tools.lookupLore({}))).toMatchObject({ ok: false, text: expect.stringContaining("query") });
   });
 
+  it("finds books indexed after the first lookup found none, without a restart", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "sr-lore-"));
+    const t = await table(dir);
+    expect(await t.run(t.session, (ctx) => ctx.tools.lookupLore({ query: "edge" }))).toMatchObject({ ok: false });
+    await writeFile(join(dir, "core.json"), JSON.stringify(books[0]));
+    expect(await t.run(t.session, (ctx) => ctx.tools.lookupLore({ query: "edge" }))).toMatchObject({ ok: true });
+  });
+
   it("reads the books once, however many times it is asked", async () => {
     const dir = await loreDir();
     const t = await table(dir);

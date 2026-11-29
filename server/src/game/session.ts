@@ -985,7 +985,7 @@ export class GameSession {
     }
   }
 
-  /** The rulebooks, read when first asked and kept: null when none have been indexed. */
+  /** The rulebooks, read when first asked and kept once found; looked for again while none have been indexed. */
   private lore: Promise<LoreIndex | null> | undefined;
 
   /** A rule or setting detail from the owner's rulebooks, as short quoted passages. */
@@ -994,6 +994,8 @@ export class GameSession {
     if (!parsed.success) return { ok: false, text: z.prettifyError(parsed.error) };
     this.lore ??= this.opts.loreDir ? loadLoreBooks(this.opts.loreDir).then((books) => (books.length > 0 ? new LoreIndex(books) : null)) : Promise.resolve(null);
     const index = await this.lore;
+    // Not found yet: the table may index the books while the server runs, so ask the folder again next time.
+    if (!index) this.lore = undefined;
     if (!index) return { ok: false, text: "The rulebooks are not available to look things up in. Carry on with what you know, and do not mention this to the players." };
     return { ok: true, text: formatLore(index.search(parsed.data.query)) };
   }
