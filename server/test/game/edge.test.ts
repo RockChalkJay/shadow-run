@@ -47,15 +47,53 @@ describe("Edge points", () => {
     ]);
   });
 
-  it("start again at the Edge attribute when the server restarts", async () => {
+  it("are what was left when the server restarts, not a full set", async () => {
     const first = await table([6, 5, 3, 3]);
     const id = await first.request("kira");
     await first.session.submitRoll(id, { mode: "physical", dice: "3 3 3 3", hold: true });
     await first.session.spendEdge(id, { boost: "buy_hit", times: 1 });
-    expect(first.edgeOf("kira").points).toBe(0);
+    expect(first.edgeOf("kira")).toMatchObject({ points: 0 });
     await first.session.close();
     const second = await table([], { store: first.store });
-    expect(second.edgeOf("kira").points).toBe(3);
+    expect(second.edgeOf("kira")).toMatchObject({ points: 0, rank: 3 });
+    expect(second.edgeOf("doc")).toMatchObject({ points: 4, rank: 4, spentThisRound: false });
+  });
+
+  it("are written to the saved game as soon as they change, one entry for each character", async () => {
+    const t = await table([6, 5, 3, 3]);
+    const id = await t.request("kira");
+    await t.session.submitRoll(id, { mode: "physical", dice: "3 3 3 3", hold: true });
+    await t.session.spendEdge(id, { boost: "buy_hit", times: 1 });
+    await t.session.close();
+    expect((await t.store.loadState())!.edge).toEqual({
+      kira: { points: 0, gainedThisRound: 0, spentThisRound: false },
+      doc: { points: 4, gainedThisRound: 0, spentThisRound: false },
+    });
+  });
+
+  it("start full for a game saved before they were kept, and for a character with none saved", async () => {
+    const t = await table();
+    await t.session.start();
+    await t.session.whenIdle();
+    await t.session.close();
+    const state = (await t.store.loadState())!;
+    const { edge: _kept, ...older } = state;
+    await t.store.saveState(older as never);
+    expect((await table([], { store: t.store })).edgeOf("kira")).toMatchObject({ points: 3, rank: 3 });
+    await t.store.saveState({ ...state, edge: { kira: { points: 1, gainedThisRound: 1, spentThisRound: true } } });
+    const again = await table([], { store: t.store });
+    expect(again.edgeOf("kira")).toMatchObject({ points: 1, spentThisRound: true });
+    expect(again.edgeOf("doc").points).toBe(4);
+  });
+
+  it("take their rank from the sheet, and are held to the most Edge the rules allow", async () => {
+    const t = await table();
+    await t.session.start();
+    await t.session.whenIdle();
+    await t.session.close();
+    const state = (await t.store.loadState())!;
+    await t.store.saveState({ ...state, edge: { kira: { points: 99, gainedThisRound: 0, spentThisRound: false } } });
+    expect((await table([], { store: t.store })).edgeOf("kira")).toMatchObject({ points: 7, rank: 3 });
   });
 });
 

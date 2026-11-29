@@ -224,7 +224,7 @@ describe("burned Edge", () => {
     expect(loaded.find((m) => m.id === "kira")!.attributes.edge).toBe(2);
     const driver: GmDriver = { async takeTurn() {} };
     const again = await GameSession.create({ store: t.store, driver, party: loaded, emit: () => {}, d6: scriptedD6(Array(20).fill(3)) });
-    expect(again.snapshot().edge.find((e) => e.id === "kira")).toMatchObject({ points: 2, rank: 2 });
+    expect(again.snapshot().edge.find((e) => e.id === "kira")).toMatchObject({ points: 0, rank: 2 });
     expect(again.snapshot().edge.find((e) => e.id === "doc")).toMatchObject({ points: 4, rank: 4 });
     await again.close();
   });

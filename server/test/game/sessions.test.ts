@@ -630,7 +630,7 @@ describe("what a run does for the characters", () => {
     const [kira, doc] = t.session.party as [(typeof t.session.party)[0], (typeof t.session.party)[0]];
     // As played: Kira has burned a point of Edge rank, so her sheet in play has one less than her file.
     await t.store.saveParty([kira, doc]);
-    await t.store.saveState({ ...(await t.store.loadState() ?? { version: 1, opened: false, openRequested: false, turnCounter: 0, pending: [], results: [], pcs: [], npcs: [], healBudgets: [], combat: null, burned: {}, sessionNumber: 1, wrapUpRequested: false, ended: false, held: [] }), burned: { kira: 1 } });
+    await t.store.saveState({ ...(await t.store.loadState() ?? { version: 1, opened: false, openRequested: false, turnCounter: 0, pending: [], results: [], pcs: [], npcs: [], healBudgets: [], combat: null, burned: {}, edge: {}, sessionNumber: 1, wrapUpRequested: false, ended: false, held: [] }), burned: { kira: 1 } });
     await t.session.close();
     const burned = await newSession(wrapUpWith([{ characterId: "kira", karma: 2 }]), { store: t.store, now: () => NOW, party: [{ ...kira, attributes: { ...kira.attributes, edge: kira.attributes.edge - 1 } }, doc] });
     await burned.session.start();

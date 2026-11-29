@@ -6,7 +6,7 @@ import { CampaignStore, sheetFiles, type SavedState } from "../../src/game/store
 import { demoParty } from "../../src/game/demoParty.js";
 
 const dir = () => mkdtemp(join(tmpdir(), "sr-store-"));
-const emptyState: SavedState = { version: 1, opened: false, openRequested: false, turnCounter: 0, pending: [], results: [], pcs: [], npcs: [], healBudgets: [], combat: null, burned: {}, sessionNumber: 1, wrapUpRequested: false, ended: false, held: [] };
+const emptyState: SavedState = { version: 1, opened: false, openRequested: false, turnCounter: 0, pending: [], results: [], pcs: [], npcs: [], healBudgets: [], combat: null, burned: {}, edge: {}, sessionNumber: 1, wrapUpRequested: false, ended: false, held: [] };
 
 describe("character sheets", () => {
   const sheetsIn = (d: string) => readdir(join(d, "characters"));
@@ -136,7 +136,7 @@ describe("game state", () => {
     const d = await dir();
     const { sessionNumber: _n, wrapUpRequested: _w, ended: _e, ...old } = emptyState;
     await writeFile(join(d, "state.json"), JSON.stringify(old));
-    expect(await new CampaignStore(d).loadState()).toEqual({ ...old, sessionNumber: 1, wrapUpRequested: false, ended: false });
+    expect(await new CampaignStore(d).loadState()).toEqual({ ...old, edge: {}, sessionNumber: 1, wrapUpRequested: false, ended: false });
   });
 
   it("keeps the number of the session, a wrap-up that was asked for, the end, and the mission, across a save", async () => {
