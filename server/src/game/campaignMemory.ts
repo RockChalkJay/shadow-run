@@ -3,8 +3,9 @@ import { dirname, join } from "node:path";
 
 /**
  * What a campaign remembers between sessions, kept as markdown files in the campaign's folder, in the layout a table keeps
- * them by hand: a bible with the standing plot threads, an NPC tracker, and an append-only session log. The system reads and
- * rewrites only the thread list and the NPC table, and appends to the log; every other word of a file is kept as it was written.
+ * them by hand: a bible with the standing plot threads, an NPC tracker, an append-only session log, and the GM's private mission
+ * notes. The system reads and rewrites only the thread list, the NPC table and the active mission, and appends to the log and to the
+ * finished missions; every other word of a file is kept as it was written.
  */
 export const MEMORY_FILES = { bible: "campaign-bible.md", npcs: "npc-tracker.md", log: "session-log.md", missions: "mission-notes.md" } as const;
 
