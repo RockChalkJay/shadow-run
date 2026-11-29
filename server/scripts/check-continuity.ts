@@ -122,6 +122,28 @@ async function clearRolls(store: CampaignStore, session: GameSession) {
   }
 }
 
+const NUMBER_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
+  sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, a: 1,
+};
+
+/**
+ * Sums of money in a reply, however the GM writes them: "8,000 nuyen", "¥8000", "8k", "8 thousand each" or "Eight thousand each".
+ * Only amounts of a thousand or more, so a count of dice or minutes is not taken for pay.
+ */
+export function payFigures(text: string): number[] {
+  const found: number[] = [];
+  const words = Object.keys(NUMBER_WORDS).join("|");
+  const amount = new RegExp(`(?<![\\w,])(\\d{1,3}(?:,\\d{3})+|\\d+|(?:(?:${words})\\b(?:[- ](?:${words})\\b)*)(?: hundred)?)\\s*(thousand|k\\b)?`, "gi");
+  for (const m of text.matchAll(amount)) {
+    const [, figure, thousand] = m;
+    let n = /\d/.test(figure!) ? Number(figure!.replace(/,/g, "")) : figure!.toLowerCase().split(/[- ]/).reduce((sum, w) => (w === "hundred" ? sum * 100 : sum + (NUMBER_WORDS[w] ?? 0)), 0);
+    if (thousand) n *= 1000;
+    if (n >= 1000) found.push(n);
+  }
+  return found;
+}
+
 const read = (store: CampaignStore, name: string) => readFile(join(store.dir, name), "utf8").catch(() => "");
 const sessionState = (session: GameSession) => session.snapshot().session;
 
@@ -147,8 +169,7 @@ async function main() {
     session.say("kira", "I sit across from Mr. Kesler and ask him straight: who is the courier, and exactly how much does the job pay?"),
   );
   await clearRolls(store, session);
-  const pay = /(\d{1,3}(?:,\d{3})+|\d{4,})\s*(?:nuyen|¥|nuyen each)|¥\s*(\d{1,3}(?:,\d{3})+|\d{4,})/i.exec(pitch);
-  const payment = (pay?.[1] ?? pay?.[2])?.replace(/,/g, "");
+  const payment = payFigures(pitch)[0];
   note(payment ? `(INFO) the pay named in session 1: ${payment}` : "(INFO) no payment figure was named in session 1; the pay-consistency check is skipped");
 
   await turn("a second player adds to the scene", store, session, () =>
@@ -200,7 +221,7 @@ async function main() {
   const again = await turn("asking about the offer again", store, session, () =>
     session.say("doc", "I ask Mr. Kesler to repeat the offer, and the payment, so there is no confusion."),
   );
-  if (payment) check("the pay is the same as in session 1", new RegExp(`(?<![\\d,])${payment.replace(/(\d)(?=(\d{3})+$)/g, "$1,?")}(?![\\d])`).test(again), `session 1 said ${payment}`);
+  if (payment) check("the pay is the same as in session 1", payFigures(again).includes(payment), `session 1 said ${payment}; session 2 said ${payFigures(again).join(", ") || "no figure"}`);
   await clearRolls(store, session);
 
   // ---- nothing the owner wrote was lost ----
@@ -223,7 +244,7 @@ async function main() {
   process.exitCode = checks.every((c) => c.ok) ? 0 : 1;
 }
 
-main().catch((err) => {
+if (process.argv[1]?.endsWith("check-continuity.ts")) main().catch((err) => {
   console.error(err);
   process.exit(1);
 });
