@@ -74,6 +74,7 @@ export class ClaudeGmDriver implements GmDriver {
       dealDamage: (input) => driver?.current?.tools.dealDamage(input) ?? Promise.resolve(NO_TURN),
       attack: (input) => driver?.current?.tools.attack(input) ?? Promise.resolve(NO_TURN),
       planMission: (input) => driver?.current?.tools.planMission(input) ?? Promise.resolve(NO_TURN),
+      lookupLore: (input) => driver?.current?.tools.lookupLore(input) ?? Promise.resolve(NO_TURN),
       awardEdge: (input) => driver?.current?.tools.awardEdge(input) ?? Promise.resolve(NO_TURN),
       startCombat: (input) => driver?.current?.tools.startCombat(input) ?? Promise.resolve(NO_TURN),
       joinCombat: (input) => driver?.current?.tools.joinCombat(input) ?? Promise.resolve(NO_TURN),

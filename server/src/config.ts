@@ -22,9 +22,14 @@ export interface Config {
   gmModel: string;
   gmEffort?: Effort;
   claudeBin?: string;
+  /** Where `npm run lore:index` wrote the rulebooks' text, for the GM's lookups. */
+  loreDir: string;
 }
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
+
+/** Where `npm run lore:index` writes the rulebooks' text: beside the books, in `.text`. */
+export const defaultLoreDir = (env: NodeJS.ProcessEnv = process.env) => join(env.SHADOWRUN_RULES ?? join(repoRoot, "docs", "rules"), ".text");
 
 /** The effort level named by `SHADOWRUN_GM_EFFORT`, or undefined when it is not set. */
 export function parseEffort(value: string | undefined): Effort | undefined {
@@ -70,6 +75,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: port("PORT", env.PORT, 8787),
     devPort: port("WEB_PORT", env.WEB_PORT, 5173),
     campaignsDir: env.SHADOWRUN_CAMPAIGNS ?? join(repoRoot, "campaigns"),
+    loreDir: defaultLoreDir(env),
     scenariosDir: env.SHADOWRUN_SCENARIOS ?? join(repoRoot, "scenarios"),
     campaign,
     ...(scenario !== undefined && { scenario }),

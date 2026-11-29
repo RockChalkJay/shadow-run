@@ -8,6 +8,7 @@ import {
   NoteNpcInput,
   NoteThreadInput,
   NpcRollInput,
+  LookupLoreInput,
   PlanMissionInput,
   RecallInput,
   type RewardInput,
@@ -38,6 +39,7 @@ import {
 import { z } from "zod";
 import { basename } from "node:path";
 import { CampaignMemory, memoryBrief, npcLine, recallText } from "./campaignMemory.js";
+import { formatLore, loadLoreBooks, LoreIndex } from "./lore.js";
 import { applyRunUpdate, describeChanges, saveSheetWithCopy, type RunUpdate } from "./characterUpdate.js";
 import { withBurnedEdge } from "./burned.js";
 import { historyRecall } from "./sheetText.js";
@@ -128,6 +130,8 @@ export interface SessionOptions {
   rules?: Ruleset;
   /** The campaign's notes, which the GM writes and reads; by default the files in the store's folder. */
   memory?: CampaignMemory;
+  /** Where the rulebooks' text is kept for the GM's lookups (written by `npm run lore:index`); no lookups without it. */
+  loreDir?: string;
   /** For testing: every roll is held until it is kept, and a held roll can be rolled again. */
   testMode?: boolean;
   /** Longest a GM turn may take before it is stopped. */
@@ -936,6 +940,7 @@ export class GameSession {
       noteNpc: (input) => whileCurrent(() => this.noteNpc(input)),
       noteThread: (input) => whileCurrent(() => this.noteThread(input)),
       planMission: (input) => whileCurrent(() => this.planMission(input)),
+      lookupLore: (input) => whileCurrent(() => this.lookupLore(input)),
       recall: (input) => whileCurrent(() => this.recall(input)),
       endSession: (input) => whileCurrent(() => this.endSession(input)),
     };
@@ -978,6 +983,21 @@ export class GameSession {
       await this.memoryProblem(err);
       return { ok: false, text: NOTES_UNAVAILABLE };
     }
+  }
+
+  /** The rulebooks, read when first asked and kept once found; looked for again while none have been indexed. */
+  private lore: Promise<LoreIndex | null> | undefined;
+
+  /** A rule or setting detail from the owner's rulebooks, as short quoted passages. */
+  private async lookupLore(input: unknown): Promise<ToolReply> {
+    const parsed = LookupLoreInput.safeParse(input);
+    if (!parsed.success) return { ok: false, text: z.prettifyError(parsed.error) };
+    this.lore ??= this.opts.loreDir ? loadLoreBooks(this.opts.loreDir).then((books) => (books.length > 0 ? new LoreIndex(books) : null)) : Promise.resolve(null);
+    const index = await this.lore;
+    // Not found yet: the table may index the books while the server runs, so ask the folder again next time.
+    if (!index) this.lore = undefined;
+    if (!index) return { ok: false, text: "The rulebooks are not available to look things up in. Carry on with what you know, and do not mention this to the players." };
+    return { ok: true, text: formatLore(index.search(parsed.data.query)) };
   }
 
   /** The GM's private plan for the mission in hand, in the mission notes, or the mission filed as finished. */
