@@ -46,7 +46,7 @@ const tap = (inner: GmDriver): GmDriver => ({
 });
 
 // What a table keeps by hand, in the formats the game reads. The lines marked HAND are the owner's own words: the game must never lose them.
-// The NPC table is the one part the game rewrites (it adds a Stats column), so for it the check is that every cell of the owner's row is kept.
+// The NPC table is the one part the game rewrites (it adds a Stats column, and the GM may update a row), so for it the check is that the owner's note is kept.
 const BIBLE = `# Campaign Bible
 
 Seattle, 2081. Rain, neon and corporate knives. HAND: keep the tone dry and gritty.
@@ -201,7 +201,9 @@ async function main() {
   check("Mr. Kesler is in the NPC tracker", !!kesler, kesler ? `${kesler.name}: ${kesler.status}, ${kesler.role}` : npcs.map((n) => n.name).join(", "));
   if (kesler) note(`(INFO) his stats: ${kesler.stats || "none given"}; notes: ${kesler.notes || "none"}`);
   const rose = npcs.find((n) => /mama rose/i.test(n.name));
-  check("Mama Rose's row is kept, every cell as the owner wrote it", rose?.role === "Runs the noodle stand" && rose.status === "Ally" && rose.notes === "HAND: knows everyone's order", rose ? `${rose.role} | ${rose.status} | ${rose.notes}` : "gone");
+  // The GM may add to her notes and change her role or status as the story moves; the owner's own note must stay, word for word.
+  check("Mama Rose keeps the note the owner wrote", rose?.notes.includes("HAND: knows everyone's order") ?? false, rose ? `notes: ${rose.notes}` : "gone");
+  if (rose) note(`(INFO) Mama Rose's role and status now: ${rose.role} | ${rose.status} (the owner wrote: Runs the noodle stand | Ally)`);
   const history = await Promise.all(["kira", "doc"].map(async (id) => (JSON.parse(await read(store, `characters/${id}.json`)) as { history?: unknown[] }).history?.length ?? 0));
   check("each character's sheet has the run in its history", history.every((n) => n === 1), history.join(", "));
   const copies = await readdir(join(store.dir, "characters", "history")).catch(() => [] as string[]);
