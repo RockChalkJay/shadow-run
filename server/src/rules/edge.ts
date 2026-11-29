@@ -22,7 +22,13 @@ export interface EdgeState {
   spentThisRound: boolean;
 }
 
-/** A session starts with as many Edge points as the character's Edge rank. */
+/**
+ * How long the story must have been quiet for the next words to begin a new gaming session, which is one sitting in the book (core rules, p. 45):
+ * Edge starts again at the rank then, and not before.
+ */
+export const NEW_SITTING_MS = 6 * 60 * 60 * 1000;
+
+/** A gaming session starts with as many Edge points as the character's Edge rank. */
 export function startSession(rank: number): EdgeState {
   if (!Number.isInteger(rank) || rank < 0) throw new RangeError(`Edge rank must be a whole number, got ${rank}`);
   return { rank, points: rank, gainedThisRound: 0, spentThisRound: false };

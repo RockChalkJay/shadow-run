@@ -31,8 +31,8 @@ export function rollInput(overrides: Partial<Omit<RollRequestInput, "healing" | 
   };
 }
 
-export async function tempStore(): Promise<CampaignStore> {
-  return new CampaignStore(await mkdtemp(join(tmpdir(), "sr-campaign-")));
+export async function tempStore(now?: () => Date): Promise<CampaignStore> {
+  return new CampaignStore(await mkdtemp(join(tmpdir(), "sr-campaign-")), now);
 }
 
 /** A store that lives in memory and answers within microtasks, for tests that depend on exact timing. */

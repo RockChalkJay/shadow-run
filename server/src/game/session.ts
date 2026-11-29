@@ -42,7 +42,7 @@ import { withBurnedEdge } from "./burned.js";
 import { historyRecall } from "./sheetText.js";
 import type { GmDriver, GmTools, GmTurnInput, ToolReply } from "../gm/driver.js";
 import { restingFrom } from "../gm/limits.js";
-import { attackDamage, burnEdge, COMPOSURE_THRESHOLD, cryptoD6, cryptoFlip, edgeFromRatings, endConfrontation, findEdgeEntry, gainEdge, loseEdge, spendEdge, startRound, startSession, type EdgeState, type Flip, defaultEdgeCatalog, defaultRuleset, groupBonusDice, screenRules, passedRating, damageAfterResistance, damageResistancePool, healingAutoHit, healingThreshold, hitsPerBox, isTreatment, METHOD_NAMES, rollPool, simpleTest, type D6, type Ruleset } from "../rules/index.js";
+import { NEW_SITTING_MS, attackDamage, burnEdge, COMPOSURE_THRESHOLD, cryptoD6, cryptoFlip, edgeFromRatings, endConfrontation, findEdgeEntry, gainEdge, loseEdge, spendEdge, startRound, startSession, type EdgeState, type Flip, defaultEdgeCatalog, defaultRuleset, groupBonusDice, screenRules, passedRating, damageAfterResistance, damageResistancePool, healingAutoHit, healingThreshold, hitsPerBox, isTreatment, METHOD_NAMES, rollPool, simpleTest, type D6, type Ruleset } from "../rules/index.js";
 import { afterWounds, attackerRequest, damageCode, defenderRequest, FALLBACK_EDGE_ADVICE } from "./attack.js";
 import { calledShotOf, edgeActionSummary, type CalledShot } from "./edgeAction.js";
 import { inInitiativeOrder, rollEntries, type Candidate } from "./combat.js";
@@ -189,7 +189,7 @@ export class GameSession {
   private wrapping: { logged?: WrittenUp } | null = null;
   /** The fight in progress, if any. */
   private combat: CombatState | null;
-  /** Every player character's Edge points. They start at the Edge attribute for a new game and for a new session; a restart keeps what was left (they are saved with the game). */
+  /** Every player character's Edge points. They start at the Edge attribute for a new game and for a new sitting; saving a session or restarting keeps what was left (they are saved with the game). */
   private readonly edge = new Map<string, EdgeState>();
   /** The sheets as played: their Edge is what is left after the rank each character has burned. */
   private sheets: CharacterSheet[];
@@ -368,10 +368,11 @@ export class GameSession {
 
   /**
    * Begins a session: the GM opens the first scene. After a session was wrapped up this begins the next one, with a new
-   * conversation, a fresh Edge for everyone and, if the table gave one, the mission it wants.
+   * conversation and, if the table gave one, the mission it wants. Edge starts again only for a new sitting, not for every session.
    */
   async start(mission?: string): Promise<Ack> {
     if (!this.ended && (this.opened || this.openRequested || this.opening)) return { ok: false, error: "The session has already begun." };
+    this.refreshEdgeForNewSitting();
     await this.beginSession(mission);
     this.schedule();
     return { ok: true };
@@ -385,7 +386,6 @@ export class GameSession {
 
   private async openSession(mission?: string): Promise<void> {
     const number = await this.nextSessionNumber();
-    if (this.ended) this.refreshEdge();
     this.sessionNumber = number;
     this.mission = mission?.trim() || undefined;
     this.ended = false;
@@ -408,7 +408,17 @@ export class GameSession {
     }
   }
 
-  /** Everyone starts a session with Edge points equal to their Edge attribute. */
+  /**
+   * A new sitting begins with the first words after the story has been quiet for NEW_SITTING_MS, whether or not anyone saved: Edge starts
+   * again, as the book has it at the start of a gaming session. Called before the new words are recorded, so they do not count as activity.
+   * With no story yet there is nothing to refill, since a new game starts full; a time that cannot be read is not a new sitting, so nothing is refilled by mistake.
+   */
+  private refreshEdgeForNewSitting(): void {
+    const last = this.recent.at(-1);
+    if (last && (this.opts.now?.() ?? new Date()).getTime() - Date.parse(last.ts) >= NEW_SITTING_MS) this.refreshEdge();
+  }
+
+  /** Everyone's Edge points go back to their Edge attribute. */
   private refreshEdge(): void {
     for (const sheet of this.sheets) {
       this.edge.set(sheet.id, startSession(sheet.attributes.edge));
@@ -445,6 +455,7 @@ export class GameSession {
    */
   async say(characterId: string | undefined, text: string, mission?: string): Promise<Ack> {
     if (characterId !== undefined && !this.member(characterId)) return { ok: false, error: `There is no character "${characterId}" at the table.` };
+    this.refreshEdgeForNewSitting();
     if (this.ended) await this.beginSession(mission);
     const name = this.nameOf(characterId);
     await this.record({ kind: "say", ...(characterId !== undefined && { characterId }), name, text });
