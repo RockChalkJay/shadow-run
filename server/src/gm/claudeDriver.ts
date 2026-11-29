@@ -22,6 +22,12 @@ export interface ClaudeDriverOptions {
 
 const NO_TURN: ToolReply = { ok: false, text: "No turn is in progress, so nothing was done. Do not call tools now." };
 
+/**
+ * The GM's own tools by the bare names a model calls when it cannot see them (`request_roll`, not `mcp__gm__request_roll`).
+ * Another unknown name is a slip the GM corrects itself, and does not mean the tools are missing.
+ */
+const BARE_TOOL_NAMES = new Set(GM_TOOL_NAMES.map((name) => name.split("__").at(-1)!));
+
 /** What the CLI says when asked to resume a session it no longer has. */
 const LOST_SESSION = /no conversation found/i;
 
@@ -128,10 +134,11 @@ export class ClaudeGmDriver implements GmDriver {
         failure = event.message;
         continue;
       }
-      if (event.type === "tool_missing") {
+      if (event.type === "tool_missing" && BARE_TOOL_NAMES.has(event.name)) {
         missing = event.name;
         break;
       }
+      if (event.type === "tool_missing") continue;
       if (event.type === "session") {
         session = event;
         continue;

@@ -482,6 +482,14 @@ describe("a GM that cannot see its tools", () => {
     expect(t.session.gmSessionId).not.toBe("s2");
   });
 
+  it("lets the GM correct a name it only mistyped, without stopping the turn", async () => {
+    const t = await table([{ steps: [{ missingTool: "roll_dice" }, { tool: "request_roll", args: rollInput() }] }]);
+    await t.session.start();
+    await t.session.whenIdle();
+    expect(await t.starts()).toHaveLength(1);
+    expect(t.session.snapshot().pendingRolls).toHaveLength(1);
+  });
+
   it("says in the server's log which tools and tool servers the CLI reported, so the cause can be found", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
