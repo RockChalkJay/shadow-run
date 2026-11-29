@@ -3,7 +3,7 @@
 // --mcp-config it is given, calls the tools over HTTP with the secret, and prints stream-json as the CLI does.
 //
 //   FAKE_GM_SCRIPT  path to a JSON array with one entry per invocation:
-//                   { sessionId?, lostSession?, steps: [ {say}, {tool, args}, {hang} ] }
+//                   { sessionId?, lostSession?, initTools?, initMcp?, steps: [ {say}, {tool, args}, {missingTool}, {hang} ] }
 //   FAKE_GM_LOG     path of a JSON-lines file recording each invocation and each tool result
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -53,7 +53,7 @@ if (turn.lostSession && resume) {
   process.exit(1);
 }
 
-out({ type: "system", subtype: "init", session_id: sessionId });
+out({ type: "system", subtype: "init", session_id: sessionId, ...(turn.initTools && { tools: turn.initTools, mcp_servers: turn.initMcp ?? [] }) });
 
 const config = JSON.parse(mcpText).mcpServers?.gm;
 let client;
@@ -77,6 +77,10 @@ for (const step of turn.steps) {
     out({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: `toolu_${call}`, name, input: step.args }] } });
     const result = await (await tools()).callTool({ name: step.tool, arguments: step.args });
     log({ kind: "tool", call, tool: step.tool, isError: result.isError === true, text: result.content?.map((c) => c.text).join("") });
+  } else if (step.missingTool) {
+    // As the CLI answers a model that cannot see its tools and calls one by a bare name.
+    out({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: `toolu_${call}`, name: step.missingTool, input: {} }] } });
+    out({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: `toolu_${call}`, is_error: true, content: `<tool_use_error>Error: No such tool available: ${step.missingTool}</tool_use_error>` }] } });
   } else if (step.hang) {
     setInterval(() => {}, 1000);
     await new Promise(() => {});

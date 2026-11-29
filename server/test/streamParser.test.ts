@@ -23,6 +23,19 @@ describe("parseStreamLine", () => {
     ]);
   });
 
+  it("keeps the tools and tool servers the CLI says it loaded, from the init line", () => {
+    const init = { type: "system", subtype: "init", session_id: "s1", tools: ["mcp__gm__request_roll", 7], mcp_servers: [{ name: "gm", status: "connected" }, { status: "x" }] };
+    expect(parseStreamLine(JSON.stringify(init))).toEqual([{ type: "session", sessionId: "s1", tools: ["mcp__gm__request_roll"], mcpServers: [{ name: "gm", status: "connected" }] }]);
+  });
+
+  it("notices a tool call answered with no such tool, in either shape of result, and nothing else", () => {
+    const result = (content: unknown, isError = true) => JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", is_error: isError, content }] } });
+    expect(parseStreamLine(result("<tool_use_error>Error: No such tool available: request_roll</tool_use_error>"))).toEqual([{ type: "tool_missing", name: "request_roll" }]);
+    expect(parseStreamLine(result([{ type: "text", text: "Error: No such tool available: mcp__gm__attack" }]))).toEqual([{ type: "tool_missing", name: "mcp__gm__attack" }]);
+    expect(parseStreamLine(result("Kira is not at the table."))).toEqual([]);
+    expect(parseStreamLine(result("No such tool available: request_roll", false))).toEqual([]);
+  });
+
   it("emits one text event per streamed delta", () => {
     const delta = (text: string) =>
       JSON.stringify({

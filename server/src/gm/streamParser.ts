@@ -17,9 +17,9 @@ export function parseStreamLine(line: string): GmEvent[] {
 
   switch (msg.type) {
     case "system":
-      return msg.subtype === "init" && typeof msg.session_id === "string"
-        ? [{ type: "session", sessionId: msg.session_id }]
-        : [];
+      return msg.subtype === "init" && typeof msg.session_id === "string" ? [initEvent(msg, msg.session_id)] : [];
+    case "user":
+      return missingTools(msg);
     case "stream_event":
       return [...textBlockStart(msg), ...textDelta(msg)];
     case "assistant":
@@ -31,6 +31,29 @@ export function parseStreamLine(line: string): GmEvent[] {
     default:
       return [];
   }
+}
+
+function initEvent(msg: Json, sessionId: string): GmEvent {
+  const tools = Array.isArray(msg.tools) ? msg.tools.filter((t): t is string => typeof t === "string") : undefined;
+  const mcpServers = Array.isArray(msg.mcp_servers)
+    ? msg.mcp_servers.flatMap((s) => (isRecord(s) && typeof s.name === "string" ? [{ name: s.name, status: typeof s.status === "string" ? s.status : "unknown" }] : []))
+    : undefined;
+  return { type: "session", sessionId, ...(tools && { tools }), ...(mcpServers && { mcpServers }) };
+}
+
+/** What the CLI answers when the model calls a tool it does not have. */
+const NO_SUCH_TOOL = /No such tool available:\s*([^\s<]+)/;
+
+/** A tool result saying the tool does not exist, which means the model could not see the GM's tools. */
+function missingTools(msg: Json): GmEvent[] {
+  const { message } = msg;
+  if (!isRecord(message) || !Array.isArray(message.content)) return [];
+  return message.content.flatMap((block): GmEvent[] => {
+    if (!isRecord(block) || block.type !== "tool_result" || block.is_error !== true) return [];
+    const text = typeof block.content === "string" ? block.content : Array.isArray(block.content) ? block.content.map((c) => (isRecord(c) && typeof c.text === "string" ? c.text : "")).join("") : "";
+    const found = NO_SUCH_TOOL.exec(text);
+    return found ? [{ type: "tool_missing", name: found[1]! }] : [];
+  });
 }
 
 function textBlockStart(msg: Json): GmEvent[] {

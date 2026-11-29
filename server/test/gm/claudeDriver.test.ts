@@ -9,10 +9,12 @@ import { always, newSession, party, rollInput, tempStore } from "../helpers.js";
 
 const FAKE_GM = fileURLToPath(new URL("../fake-claude-gm.mjs", import.meta.url));
 
-type Step = { say: string } | { tool: string; args: unknown } | { hang: true };
+type Step = { say: string } | { tool: string; args: unknown } | { missingTool: string } | { hang: true };
 interface Turn {
   sessionId?: string;
   lostSession?: boolean;
+  initTools?: string[];
+  initMcp?: Array<{ name: string; status: string }>;
   steps: Step[];
 }
 
@@ -437,3 +439,70 @@ describe("a turn that goes wrong", () => {
     await vi.waitFor(() => expect(() => process.kill(run?.pid, 0)).toThrow());
   });
 });
+
+describe("a GM that cannot see its tools", () => {
+  // As in a real check: the model called request_roll by a bare name, the CLI said it had no such tool, and the GM then told the
+  // table its dice were not working for the rest of that conversation.
+  it("is stopped at once and tried again in a new conversation, told what the table already heard, and that conversation is kept", async () => {
+    const t = await table([
+      { sessionId: "s1", steps: [{ say: "Rain falls." }] },
+      { steps: [{ say: "Kira reaches for the commlink." }, { missingTool: "request_roll" }, { say: "My dice tools are not responding." }] },
+      { sessionId: "s2", steps: [{ tool: "request_roll", args: rollInput() }] },
+    ]);
+    await t.session.start();
+    await t.session.whenIdle();
+    await t.session.say("kira", "I lift the commlink.");
+    await t.session.whenIdle();
+    const [, broken, retry] = await t.starts();
+    expect(broken?.resume).toBe("s1");
+    expect(retry?.resume).toBeUndefined();
+    expect(retry?.stdin).toContain("GM: Rain falls.");
+    expect(retry?.stdin).toContain("Kira: I lift the commlink.");
+    expect(retry?.stdin).toContain("You had already begun this turn, and the table heard:\nKira reaches for the commlink.");
+    const said = t.session.snapshot().transcript.filter((e) => e.kind === "gm").map((e) => (e as { text: string }).text);
+    expect(said.join(" ")).not.toContain("not responding");
+    expect(t.session.snapshot().pendingRolls).toHaveLength(1);
+    expect(t.session.gmSessionId).toBe("s2");
+    expect(t.session.snapshot().gm.phase).not.toBe("error");
+  });
+
+  it("tells the table plainly when the tools are still missing, and does not take up the new conversation that failed too", async () => {
+    const t = await table([
+      { sessionId: "s1", steps: [{ say: "Rain falls." }] },
+      { sessionId: "s1", steps: [{ missingTool: "request_roll" }] },
+      { sessionId: "s2", steps: [{ missingTool: "start_combat" }] },
+    ]);
+    await t.session.start();
+    await t.session.whenIdle();
+    await t.session.say("kira", "I lift the commlink.");
+    await t.session.whenIdle();
+    expect(await t.starts()).toHaveLength(3);
+    const status = t.session.snapshot().gm;
+    expect(status).toMatchObject({ phase: "error", message: expect.stringContaining("The GM could not use its tools") });
+    expect(t.session.gmSessionId).not.toBe("s2");
+  });
+
+  it("lets the GM correct a name it only mistyped, without stopping the turn", async () => {
+    const t = await table([{ steps: [{ missingTool: "roll_dice" }, { tool: "request_roll", args: rollInput() }] }]);
+    await t.session.start();
+    await t.session.whenIdle();
+    expect(await t.starts()).toHaveLength(1);
+    expect(t.session.snapshot().pendingRolls).toHaveLength(1);
+  });
+
+  it("says in the server's log which tools and tool servers the CLI reported, so the cause can be found", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const t = await table([
+        { initTools: ["mcp__gm__recall"], initMcp: [{ name: "gm", status: "pending" }], steps: [{ missingTool: "request_roll" }] },
+        { steps: [{ say: "Rain falls." }] },
+      ]);
+      await t.session.start();
+      await t.session.whenIdle();
+      expect(warn).toHaveBeenCalledWith('The GM called "request_roll", which the claude CLI says it does not have. Tools it reported: mcp__gm__recall. Tool servers: gm pending.');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
