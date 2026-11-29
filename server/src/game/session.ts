@@ -189,7 +189,7 @@ export class GameSession {
   private wrapping: { logged?: WrittenUp } | null = null;
   /** The fight in progress, if any. */
   private combat: CombatState | null;
-  /** Every player character's Edge points. They start at the Edge attribute whenever the server starts. */
+  /** Every player character's Edge points. They start at the Edge attribute for a new game and for a new session; a restart keeps what was left (they are saved with the game). */
   private readonly edge = new Map<string, EdgeState>();
   /** The sheets as played: their Edge is what is left after the rank each character has burned. */
   private sheets: CharacterSheet[];
@@ -237,8 +237,12 @@ export class GameSession {
     this.combat = saved?.combat ?? null;
     this.sheets = [...opts.party];
     this.burned = { ...saved?.burned };
-    for (const sheet of this.sheets) this.edge.set(sheet.id, startSession(sheet.attributes.edge));
     this.rules = opts.rules;
+    // The rank is the sheet's (burned Edge already taken off), the points are what was left on hand; a character with none saved starts full.
+    for (const sheet of this.sheets) {
+      const kept = saved?.edge[sheet.id];
+      this.edge.set(sheet.id, kept ? { ...kept, rank: sheet.attributes.edge, points: Math.min(kept.points, (this.rules ?? defaultRuleset).edge.max) } : startSession(sheet.attributes.edge));
+    }
     this.roster = new Roster(opts.party, saved ?? undefined, this.rules);
     this.memory = opts.memory ?? new CampaignMemory(opts.store.dir);
     // A named character the GM brings in is listed in the notes at once, so they can be found when they return even if the GM never writes them up.
@@ -310,6 +314,7 @@ export class GameSession {
       ...this.roster.toSaved(),
       combat: this.combat,
       burned: this.burned,
+      edge: Object.fromEntries([...this.edge].map(([id, e]) => [id, { points: e.points, gainedThisRound: e.gainedThisRound, spentThisRound: e.spentThisRound }])),
       healBudgets: [...this.healBudgets].map(([rollId, b]) => ({ rollId, patient: b.patient, method: b.method, remaining: b.remaining })),
       held: this.held,
     };
@@ -461,6 +466,7 @@ export class GameSession {
     return [...this.edge.keys()].map((id) => this.edgeView(id)!);
   }
 
+  /** Tells the table. The points are saved with the rest of the game: every change to Edge is followed by a save in the same step. */
   private announceEdge(id: string): void {
     const edge = this.edgeView(id);
     if (edge) this.opts.emit({ type: "edge.updated", edge });

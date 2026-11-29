@@ -224,9 +224,24 @@ describe("burned Edge", () => {
     expect(loaded.find((m) => m.id === "kira")!.attributes.edge).toBe(2);
     const driver: GmDriver = { async takeTurn() {} };
     const again = await GameSession.create({ store: t.store, driver, party: loaded, emit: () => {}, d6: scriptedD6(Array(20).fill(3)) });
-    expect(again.snapshot().edge.find((e) => e.id === "kira")).toMatchObject({ points: 2, rank: 2 });
+    expect(again.snapshot().edge.find((e) => e.id === "kira")).toMatchObject({ points: 0, rank: 2 });
     expect(again.snapshot().edge.find((e) => e.id === "doc")).toMatchObject({ points: 4, rank: 4 });
     await again.close();
+  });
+
+  it("has the saved Edge points match the live ones after each way Edge changes, so a restart loses nothing", async () => {
+    const t = await table();
+    const saved = async () => Object.fromEntries(Object.entries((await t.store.loadState())!.edge).map(([id, e]) => [id, e.points]));
+    const live = () => Object.fromEntries(t.session.snapshot().edge.map((e) => [e.id, e.points]));
+    await t.startFight();
+    expect(await saved()).toEqual(live());
+    await t.gm((tools) => tools.awardEdge({ characterId: "kira", reason: "A decisive move" }));
+    expect(live().kira).toBe(3 + 1);
+    expect(await saved()).toEqual(live());
+    await t.gm((tools) => tools.requestRoll(rollInput()));
+    await t.smackdown();
+    expect(live().kira).toBe(0);
+    expect(await saved()).toEqual(live());
   });
 
   it("lowers the cap on the Edge a fight leaves a player with", async () => {

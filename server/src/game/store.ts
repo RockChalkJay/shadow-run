@@ -50,6 +50,8 @@ export const SavedState = z.object({
   combat: CombatState.nullable().default(null),
   /** Edge rank each player character has burned for good, which comes off the Edge on their sheet whenever it is loaded. */
   burned: z.record(z.string(), z.number().int().min(1)).default({}),
+  /** The Edge points each player character has on hand, so a restart does not hand everyone a full set. Older saves have none, and everyone starts full. */
+  edge: z.record(z.string(), z.object({ points: z.number().int().min(0), gainedThisRound: z.number().int().min(0), spentThisRound: z.boolean() })).default({}),
   /** Hits still unspent on healing rolls the GM has been told about, so a restart does not grant them again. */
   healBudgets: z
     .array(
