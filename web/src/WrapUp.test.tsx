@@ -105,7 +105,7 @@ describe("the wrap-up question", () => {
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByText(/copy of the old sheet kept first/)).toBeTruthy();
-    expect(screen.getByText(/Everyone's Edge refreshes when it does/)).toBeTruthy();
+    expect(screen.getByText(/Edge is not refilled by saving/)).toBeTruthy();
   });
 
   it("makes the page behind inert while it is open, and gives it back and returns focus after", () => {

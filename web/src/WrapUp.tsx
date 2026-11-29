@@ -95,7 +95,7 @@ export function WrapUpDialog({ error, connected, onConfirm, onClose }: {
       <div className="card wrap">
         <h3 id={titleId}>SAVE PROGRESS?</h3>
         <p>The GM writes the story so far into the campaign log, and what it earned is saved to each character's sheet, with a copy of the old sheet kept first.</p>
-        <p className="dim small">Nothing stops: the scene stays where it is, a fight in progress carries on, and the story picks up with your next message. Everyone's Edge refreshes when it does.</p>
+        <p className="dim small">Nothing stops: the scene stays where it is, a fight in progress carries on, and the story picks up with your next message. Edge is not refilled by saving: it starts again only for a new night, after a long break.</p>
         {refused && <p className="problem" role="alert">{refused}</p>}
         <div className="btns">
           <button className="pri" disabled={!connected || waiting} onClick={() => { setAsked(true); onConfirm(); }}>Save progress</button>

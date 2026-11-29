@@ -402,23 +402,137 @@ describe("the next session", () => {
     expect(await t.session.start()).toEqual({ ok: false, error: "The session has already begun." });
   });
 
-  it("gives everyone their Edge back", async () => {
-    const driver = new ScriptedGmDriver((input, n) => (wrapping(input) ? { say: ["Quiet."], endSession: WRITE_UP } : n === 1 ? { say: ["Go."], rolls: [rollInput()] } : { say: ["Ok."] }));
-    const t = await table(driver);
-    await t.session.start();
-    await t.session.whenIdle();
-    const id = t.session.snapshot().pendingRolls[0]!.id;
-    await t.session.submitRoll(id, { mode: "physical", dice: "3 3 3 3", hold: true });
-    await t.session.spendEdge(id, { boost: "buy_hit", times: 1 });
-    await t.session.whenIdle();
-    expect(t.session.snapshot().edge.find((e) => e.id === "kira")!.points).toBe(0);
-    await t.session.wrapUp();
-    await t.session.whenIdle();
-    expect(t.session.snapshot().edge.find((e) => e.id === "kira")!.points).toBe(0);
-    await t.session.start();
-    await t.session.whenIdle();
-    expect(t.session.snapshot().edge.find((e) => e.id === "kira")).toMatchObject({ points: 3, spentThisRound: false });
-    expect(t.events.filter((e) => e.type === "edge.updated").length).toBeGreaterThan(0);
+  describe("Edge", () => {
+    const HOUR = 3_600_000;
+    /** A table with a clock of its own, in which Kira has spent all her Edge in a session that is open. */
+    async function spent() {
+      const clock = { at: new Date("2026-11-12T20:00:00Z") };
+      const store = await tempStore(() => clock.at);
+      const driver = new ScriptedGmDriver((input, n) => (wrapping(input) ? { say: ["Quiet."], endSession: WRITE_UP } : n === 1 ? { say: ["Go."], rolls: [rollInput()] } : { say: ["Ok."] }));
+      const t = await newSession(driver, { store, now: () => clock.at, d6: always(3) });
+      await t.session.start();
+      await t.session.whenIdle();
+      const id = t.session.snapshot().pendingRolls[0]!.id;
+      await t.session.submitRoll(id, { mode: "physical", dice: "3 3 3 3", hold: true });
+      await t.session.spendEdge(id, { boost: "buy_hit", times: 1 });
+      await t.session.whenIdle();
+      const points = () => t.session.snapshot().edge.find((e) => e.id === "kira")!.points;
+      const wait = (ms: number) => void (clock.at = new Date(clock.at.getTime() + ms));
+      const save = async () => { await t.session.wrapUp(); await t.session.whenIdle(); };
+      const say = async (text = "On we go.") => { await t.session.say("kira", text); await t.session.whenIdle(); };
+      expect(points()).toBe(0);
+      return { ...t, now: () => clock.at, points, wait, save, say, edgeEvents: () => t.events.filter((e) => e.type === "edge.updated").length };
+    }
+
+    it("does not come back when a session is saved and the story carries on soon after", async () => {
+      const t = await spent();
+      await t.save();
+      expect(t.points()).toBe(0);
+      t.wait(6 * HOUR - 60_000);
+      const before = t.edgeEvents();
+      await t.say();
+      expect(t.session.snapshot().session).toMatchObject({ number: 2, phase: "open" });
+      expect(t.points()).toBe(0);
+      expect(t.edgeEvents()).toBe(before);
+    });
+
+    it("comes back for a new sitting: the first words after six quiet hours, and everyone is told", async () => {
+      const t = await spent();
+      await t.save();
+      t.wait(6 * HOUR);
+      const before = t.edgeEvents();
+      await t.say();
+      expect(t.session.snapshot().edge.find((e) => e.id === "kira")).toMatchObject({ points: 3, spentThisRound: false });
+      expect(t.edgeEvents()).toBe(before + 2);
+    });
+
+    it("comes back after six quiet hours even when nobody saved", async () => {
+      const t = await spent();
+      t.wait(6 * HOUR - 60_000);
+      await t.say();
+      expect(t.points()).toBe(0);
+      t.wait(6 * HOUR);
+      await t.say("Next evening.");
+      expect(t.points()).toBe(3);
+    });
+
+    it("begins a new sitting when the first thing the table does is answer a roll or spend Edge on it, not say something", async () => {
+      // A roll is waiting when the table sits down again, so the first thing they do is answer it.
+      const rolling = async (firstBoost: Parameters<Awaited<ReturnType<typeof newSession>>["session"]["spendEdge"]>[1] = { boost: "buy_hit", times: 1 }) => {
+        const clock = { at: new Date("2026-11-12T20:00:00Z") };
+        const store = await tempStore(() => clock.at);
+        const driver = new ScriptedGmDriver((input, n) => (n <= 2 ? { say: ["Go."], rolls: [rollInput()] } : { say: ["Ok."] }));
+        const t = await newSession(driver, { store, now: () => clock.at, d6: always(3) });
+        await t.session.start();
+        await t.session.whenIdle();
+        const first = t.session.snapshot().pendingRolls[0]!.id;
+        await t.session.submitRoll(first, { mode: "physical", dice: "3 3 3 3", hold: true });
+        await t.session.spendEdge(first, firstBoost);
+        await t.session.whenIdle();
+        const points = () => t.session.snapshot().edge.find((e) => e.id === "kira")!.points;
+        return { ...t, points, later: (ms: number) => void (clock.at = new Date(clock.at.getTime() + ms)) };
+      };
+      const answering = await rolling();
+      expect(answering.points()).toBe(0);
+      answering.later(7 * HOUR);
+      await answering.session.submitRoll(answering.session.snapshot().pendingRolls[0]!.id, { mode: "physical", dice: "3 3 3 3", hold: true });
+      expect(answering.points()).toBe(3);
+
+      // Two Edge spent, one left: enough to hold the second roll, not to buy a hit (3) unless the Edge has started again.
+      const spending = await rolling({ boost: "bump", targets: [{ side: "mine", index: 0 }] });
+      await spending.session.submitRoll(spending.session.snapshot().pendingRolls[0]!.id, { mode: "physical", dice: "3 3 3 3", hold: true });
+      expect(spending.points()).toBe(1);
+      spending.later(7 * HOUR);
+      expect(await spending.session.spendEdge(spending.session.snapshot().pendingRolls[0]!.id, { boost: "buy_hit", times: 1 })).toEqual({ ok: true });
+    });
+
+    it("is measured from the last thing that happened, not from when the session began", async () => {
+      const t = await spent();
+      for (let i = 0; i < 4; i++) {
+        t.wait(5 * HOUR);
+        await t.say(`Still going ${i}.`);
+      }
+      expect(t.points()).toBe(0);
+    });
+
+    it("follows the same rule for the explicit start of the next session", async () => {
+      const soon = await spent();
+      await soon.save();
+      soon.wait(HOUR);
+      await soon.session.start();
+      await soon.session.whenIdle();
+      expect(soon.points()).toBe(0);
+      const later = await spent();
+      await later.save();
+      later.wait(6 * HOUR);
+      await later.session.start();
+      await later.session.whenIdle();
+      expect(later.points()).toBe(3);
+    });
+
+    it("is not refilled by a message that is refused", async () => {
+      const t = await spent();
+      t.wait(7 * HOUR);
+      expect(await t.session.say("nobody", "hello?")).toMatchObject({ ok: false });
+      expect(t.points()).toBe(0);
+    });
+
+    it("stays as it was across a restart in the same sitting, and comes back after a long break", async () => {
+      const t = await spent();
+      await t.save();
+      await t.session.close();
+      const again = async (hours: number) => {
+        t.wait(hours * HOUR);
+        const next = await newSession(goodGm(), { store: t.store, now: t.now, d6: always(3) });
+        await next.session.say("kira", "Back again.");
+        await next.session.whenIdle();
+        const points = next.session.snapshot().edge.find((e) => e.id === "kira")!.points;
+        await next.session.close();
+        return points;
+      };
+      expect(await again(1)).toBe(0);
+      expect(await again(7)).toBe(3);
+    });
   });
 
   it("survives a restart: it is still over, and the next session still begins as the next", async () => {
