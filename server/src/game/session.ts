@@ -8,6 +8,7 @@ import {
   NoteNpcInput,
   NoteThreadInput,
   NpcRollInput,
+  PlanMissionInput,
   RecallInput,
   type RewardInput,
   StartCombatInput,
@@ -934,6 +935,7 @@ export class GameSession {
       heal: (input) => gameplay(() => this.heal(input)),
       noteNpc: (input) => whileCurrent(() => this.noteNpc(input)),
       noteThread: (input) => whileCurrent(() => this.noteThread(input)),
+      planMission: (input) => whileCurrent(() => this.planMission(input)),
       recall: (input) => whileCurrent(() => this.recall(input)),
       endSession: (input) => whileCurrent(() => this.endSession(input)),
     };
@@ -972,6 +974,28 @@ export class GameSession {
     try {
       await this.memory.setThread({ title, text: `${status.replace(/\.+$/, "")}. ${summary}` });
       return { ok: true, text: `Noted the thread "${title}".` };
+    } catch (err) {
+      await this.memoryProblem(err);
+      return { ok: false, text: NOTES_UNAVAILABLE };
+    }
+  }
+
+  /** The GM's private plan for the mission in hand, in the mission notes, or the mission filed as finished. */
+  private async planMission(input: unknown): Promise<ToolReply> {
+    const parsed = PlanMissionInput.safeParse(input);
+    if (!parsed.success) return { ok: false, text: z.prettifyError(parsed.error) };
+    const { title, plan, done, outcome } = parsed.data;
+    if (!done && plan === undefined) return { ok: false, text: "Give the plan: the objective and who really wants it, the opposition, the places, the complications, the twist and how it can end." };
+    try {
+      if (done) {
+        const active = await this.memory.mission();
+        if (active?.title.toLowerCase() !== title.toLowerCase()) {
+          return { ok: false, text: active ? `The mission in hand is "${active.title}"; only it can be finished.` : "No mission is planned, so there is none to finish." };
+        }
+      }
+      const date = localDate(this.opts.now?.() ?? new Date());
+      await this.memory.setMission({ title, ...(plan !== undefined && { plan }), ...(done && { done }), ...(outcome !== undefined && { outcome }) }, date);
+      return { ok: true, text: done ? `Filed "${title}" as finished.` : `Planned "${title}". Keep it to yourself, and let the players find the twist in play.` };
     } catch (err) {
       await this.memoryProblem(err);
       return { ok: false, text: NOTES_UNAVAILABLE };
@@ -1083,8 +1107,8 @@ export class GameSession {
     try {
       const { what, name, last } = parsed.data;
       if (what === "history") return historyRecall(this.sheets, { name, last });
-      const [threads, npcs, sessions] = await Promise.all([this.memory.threads(), this.memory.npcs(), this.memory.sessions()]);
-      return recallText({ what, name, last }, { threads, npcs, sessions });
+      const [threads, npcs, sessions, mission] = await Promise.all([this.memory.threads(), this.memory.npcs(), this.memory.sessions(), this.memory.mission()]);
+      return recallText({ what, name, last }, { threads, npcs, sessions, mission });
     } catch (err) {
       await this.memoryProblem(err);
       return { ok: false, text: NOTES_UNAVAILABLE };

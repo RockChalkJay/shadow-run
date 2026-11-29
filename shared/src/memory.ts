@@ -21,9 +21,21 @@ export const NoteThreadInput = z.object({
 });
 export type NoteThreadInput = z.infer<typeof NoteThreadInput>;
 
+/**
+ * The GM's private plan for a mission: the objective, who really wants it, the opposition, the places, the complications and the twist.
+ * The same title updates the plan; another title sets the old plan aside. `done` files the mission as finished, with its `outcome`.
+ */
+export const PlanMissionInput = z.object({
+  title: z.string().trim().min(1).max(80),
+  plan: z.string().trim().min(1).max(3000).optional(),
+  done: z.boolean().optional(),
+  outcome: z.string().trim().max(500).optional(),
+});
+export type PlanMissionInput = z.infer<typeof PlanMissionInput>;
+
 /** What the GM asks the notes for. `name` goes with `npc`, and `last` with `sessions`. */
 export const RecallInput = z.object({
-  what: z.enum(["npc", "npcs", "threads", "sessions", "history"]),
+  what: z.enum(["npc", "npcs", "threads", "sessions", "history", "mission"]),
   /** An NPC's name, or a player character's name or id for their history. */
   name: z.string().trim().min(1).max(60).optional(),
   /** How many of the latest sessions (up to 5) or of a character's runs (up to 20). */

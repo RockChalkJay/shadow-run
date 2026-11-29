@@ -2,11 +2,11 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 /**
- * What a campaign remembers between sessions, kept as three markdown files in the campaign's folder, in the layout a table keeps
+ * What a campaign remembers between sessions, kept as markdown files in the campaign's folder, in the layout a table keeps
  * them by hand: a bible with the standing plot threads, an NPC tracker, and an append-only session log. The system reads and
  * rewrites only the thread list and the NPC table, and appends to the log; every other word of a file is kept as it was written.
  */
-export const MEMORY_FILES = { bible: "campaign-bible.md", npcs: "npc-tracker.md", log: "session-log.md" } as const;
+export const MEMORY_FILES = { bible: "campaign-bible.md", npcs: "npc-tracker.md", log: "session-log.md", missions: "mission-notes.md" } as const;
 
 const isMissing = (err: unknown) => (err as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -295,9 +295,79 @@ export function withSession(text: string, entry: SessionEntry): { text: string; 
   return { text: `${start}\n\n${block}\n`, number };
 }
 
+// ---- mission notes ----------------------------------------------------------------------------------------------------------
+
+/** The GM's private plan for the job in hand: what the players do not know yet. */
+export interface Mission {
+  title: string;
+  plan: string;
+}
+
+const ACTIVE = /^##\s+Active mission:\s*(.*)$/i;
+const FINISHED = /^##\s+Finished missions\s*$/i;
+
+/** Where a level-two section that starts at `from` ends: the next `## ` heading, or the end of the file. */
+function sectionEnd(lines: readonly string[], from: number): number {
+  const next = lines.findIndex((line, i) => i > from && /^##\s/.test(line));
+  return next === -1 ? lines.length : next;
+}
+
+/** The active mission in the notes, or null when there is none. */
+export function parseMission(text: string): Mission | null {
+  const lines = text.split("\n");
+  const at = lines.findIndex((line) => ACTIVE.test(line));
+  if (at === -1) return null;
+  const title = ACTIVE.exec(lines[at]!)![1]!.trim();
+  return { title, plan: lines.slice(at + 1, sectionEnd(lines, at)).join("\n").trim() };
+}
+
+/**
+ * The notes with a mission planned, updated or finished. The active mission is the one `## Active mission: <title>` section;
+ * a new plan with another title sets the old one aside under `## Finished missions` instead of losing it, and so does finishing.
+ * Everything else in the file is left as it was written.
+ */
+export function withMission(text: string, mission: { title: string; plan?: string | undefined; done?: boolean | undefined; outcome?: string | undefined }, date: string): string {
+  let lines = (text.trim() === "" ? "# Mission Notes\n\nThe GM's private plans for the job in hand. Players: no peeking.\n" : text).replace(/\s*$/, "").split("\n");
+  const title = oneLine(mission.title);
+  const old = parseMission(lines.join("\n"));
+  const at = lines.findIndex((line) => ACTIVE.test(line));
+  const same = old !== null && old.title.toLowerCase() === title.toLowerCase();
+  // Finishing a mission that is not the active one changes nothing; the caller says so.
+  if (mission.done && !same) return text;
+  const shelve: string[] = [];
+  if (old && at !== -1 && (mission.done || !same)) {
+    const how = mission.done ? `finished ${date}` : `set aside ${date}`;
+    const plan = mission.done && mission.plan !== undefined ? mission.plan : old.plan;
+    shelve.push(`### ${old.title} (${how})`, "", plan, ...(mission.done && mission.outcome ? ["", `**Outcome:** ${oneLine(mission.outcome)}`] : []));
+  }
+  if (at !== -1) {
+    const end = sectionEnd(lines, at);
+    lines = [...lines.slice(0, at), ...lines.slice(end)];
+    while (lines.length > 0 && lines.at(-1)!.trim() === "") lines.pop();
+  }
+  if (!mission.done) {
+    const block = [`## Active mission: ${title}`, "", (mission.plan ?? "").trim()];
+    const finished = lines.findIndex((line) => FINISHED.test(line));
+    if (finished === -1) lines = [...lines, "", ...block];
+    else lines = [...lines.slice(0, finished), ...block, "", ...lines.slice(finished)];
+  }
+  if (shelve.length > 0) {
+    let finished = lines.findIndex((line) => FINISHED.test(line));
+    if (finished === -1) {
+      lines = [...lines, "", "## Finished missions"];
+      finished = lines.length - 1;
+    }
+    const end = sectionEnd(lines, finished);
+    let insertAt = end;
+    while (insertAt > finished + 1 && lines[insertAt - 1]!.trim() === "") insertAt--;
+    lines = [...lines.slice(0, insertAt), "", ...shelve, ...(end < lines.length ? [""] : []), ...lines.slice(end)];
+  }
+  return `${lines.join("\n").replace(/\n{3,}/g, "\n\n")}\n`;
+}
+
 // ---- the files on disk --------------------------------------------------------------------------------------------------------
 
-/** A campaign's three memory files, read and written one change at a time. */
+/** A campaign's memory files, read and written one change at a time. */
 export class CampaignMemory {
   private chain: Promise<unknown> = Promise.resolve();
 
@@ -353,6 +423,15 @@ export class CampaignMemory {
     return parseSessions(await this.read(MEMORY_FILES.log));
   }
 
+  async mission(): Promise<Mission | null> {
+    await this.chain;
+    return parseMission(await this.read(MEMORY_FILES.missions));
+  }
+
+  setMission(mission: Parameters<typeof withMission>[1], date: string): Promise<void> {
+    return this.enqueue(async () => this.write(MEMORY_FILES.missions, withMission(await this.read(MEMORY_FILES.missions), mission, date)));
+  }
+
   /** Adds an NPC to the tracker if no one of that name is there; one already there is left exactly as it is. */
   ensureNpc(npc: Partial<Npc> & { name: string }): Promise<void> {
     return this.enqueue(async () => {
@@ -376,7 +455,7 @@ export class CampaignMemory {
 // ---- what the GM is told -----------------------------------------------------------------------------------------------------
 
 /** Most threads, NPCs and characters of a session's text a brief carries; the rest the GM can recall. */
-const BRIEF = { threads: 12, npcs: 40, thread: 220, session: 900 } as const;
+const BRIEF = { threads: 12, npcs: 40, thread: 220, session: 900, mission: 1500 } as const;
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
@@ -389,9 +468,9 @@ export function npcLine(n: Npc): string {
  * What a GM starting a new conversation is told of the campaign so far, kept short: the threads, one line for each NPC, and how the
  * last session ended. Empty when there is nothing noted. The recall tool has the detail.
  */
-export function formatBrief(threads: readonly Thread[], npcs: readonly Npc[], sessions: readonly LoggedSession[]): string {
+export function formatBrief(threads: readonly Thread[], npcs: readonly Npc[], sessions: readonly LoggedSession[], mission: Mission | null = null): string {
   const last = sessions.at(-1);
-  if (threads.length === 0 && npcs.length === 0 && !last) return "";
+  if (threads.length === 0 && npcs.length === 0 && !last && !mission) return "";
   const out = ["CAMPAIGN MEMORY. This is what the table's notes say happened before this conversation began. Treat it as true and carry on from it; use the recall tool for more on anything."];
   if (threads.length > 0) {
     out.push("", "Standing plot threads:");
@@ -404,19 +483,20 @@ export function formatBrief(threads: readonly Thread[], npcs: readonly Npc[], se
     if (npcs.length > BRIEF.npcs) out.push(`- and ${npcs.length - BRIEF.npcs} more`);
   }
   if (last) out.push("", `Last session, ${last.heading}:`, clip(last.body, BRIEF.session));
+  if (mission) out.push("", `Your private plan for the mission in hand, "${mission.title}" (never tell the players; recall it with what: mission for all of it):`, clip(mission.plan, BRIEF.mission));
   return out.join("\n");
 }
 
 /** The brief for a campaign, read from its files. */
 export async function memoryBrief(memory: CampaignMemory): Promise<string> {
-  const [threads, npcs, sessions] = await Promise.all([memory.threads(), memory.npcs(), memory.sessions()]);
-  return formatBrief(threads, npcs, sessions);
+  const [threads, npcs, sessions, mission] = await Promise.all([memory.threads(), memory.npcs(), memory.sessions(), memory.mission()]);
+  return formatBrief(threads, npcs, sessions, mission);
 }
 
 /** The campaign's notes read back to the GM, as it asked: an NPC, all of them, the threads, or the last few sessions. */
 export function recallText(
-  ask: { what: "npc" | "npcs" | "threads" | "sessions"; name?: string | undefined; last?: number | undefined },
-  notes: { threads: readonly Thread[]; npcs: readonly Npc[]; sessions: readonly LoggedSession[] },
+  ask: { what: "npc" | "npcs" | "threads" | "sessions" | "mission"; name?: string | undefined; last?: number | undefined },
+  notes: { threads: readonly Thread[]; npcs: readonly Npc[]; sessions: readonly LoggedSession[]; mission?: Mission | null },
 ): { ok: boolean; text: string } {
   switch (ask.what) {
     case "npc": {
@@ -437,5 +517,7 @@ export function recallText(
       const last = notes.sessions.slice(-Math.min(ask.last ?? 1, 5));
       return { ok: true, text: last.length === 0 ? "No sessions are logged yet." : last.map((s) => `${s.heading}\n${clip(s.body, 1500)}`).join("\n\n") };
     }
+    case "mission":
+      return notes.mission ? { ok: true, text: `Your private plan for "${notes.mission.title}" (never tell the players):\n${notes.mission.plan}` } : { ok: true, text: "No mission is planned. Plan one with plan_mission." };
   }
 }

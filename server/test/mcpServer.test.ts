@@ -27,6 +27,7 @@ describe("GM MCP server", () => {
       heal: async (input) => (calls.push({ tool: "heal", input }), reply),
       noteNpc: async (input) => (calls.push({ tool: "note_npc", input }), reply),
       noteThread: async (input) => (calls.push({ tool: "note_thread", input }), reply),
+      planMission: async (input) => (calls.push({ tool: "plan_mission", input }), reply),
       recall: async (input) => (calls.push({ tool: "recall", input }), reply),
       endSession: async (input) => (calls.push({ tool: "end_session", input }), reply),
     });
@@ -98,14 +99,16 @@ describe("GM MCP server", () => {
     await client.callTool({ name: "note_npc", arguments: { name: "Mr. Smith", status: "Ally" } });
     await client.callTool({ name: "note_thread", arguments: { title: "Gang Beef", status: "active", summary: "Heating up." } });
     await client.callTool({ name: "recall", arguments: { what: "npc", name: "Mr. Smith" } });
+    await client.callTool({ name: "plan_mission", arguments: { title: "The Courier", plan: "Renraku wants the case." } });
     expect(calls).toEqual([
       { tool: "note_npc", input: { name: "Mr. Smith", status: "Ally" } },
       { tool: "note_thread", input: { title: "Gang Beef", status: "active", summary: "Heating up." } },
       { tool: "recall", input: { what: "npc", name: "Mr. Smith" } },
+      { tool: "plan_mission", input: { title: "The Courier", plan: "Renraku wants the case." } },
     ]);
     const bad = await client.callTool({ name: "note_npc", arguments: { role: "Fixer" } }).catch((e) => e);
     expect(bad instanceof Error || bad.isError === true).toBe(true);
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4);
   });
 
   it("tells the GM what the notes are for and not to mention them", async () => {
@@ -114,6 +117,9 @@ describe("GM MCP server", () => {
     expect(text("note_npc")).toMatch(/Never mention the notes to the players/);
     expect(text("note_npc")).toMatch(/PR 3, Body 3, Willpower 4/);
     expect(text("note_thread")).toMatch(/same title updates the same thread/);
+    expect(text("plan_mission")).toMatch(/which the players never see/);
+    expect(text("plan_mission")).toMatch(/let them find the twist in play/);
+    expect(text("recall")).toMatch(/mission \(your private plan for the job in hand\)/);
     expect(text("recall")).toMatch(/before you bring someone or something back/);
     expect(text("recall")).toMatch(/history \(a player character's earlier runs, newest first/);
     expect(text("end_session")).toMatch(/Put what each player character earned in `rewards`/);
