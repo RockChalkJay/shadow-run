@@ -456,6 +456,36 @@ describe("the next session", () => {
       expect(t.points()).toBe(3);
     });
 
+    it("begins a new sitting when the first thing the table does is answer a roll or spend Edge on it, not say something", async () => {
+      // A roll is waiting when the table sits down again, so the first thing they do is answer it.
+      const rolling = async (firstBoost: Parameters<Awaited<ReturnType<typeof newSession>>["session"]["spendEdge"]>[1] = { boost: "buy_hit", times: 1 }) => {
+        const clock = { at: new Date("2026-11-12T20:00:00Z") };
+        const store = await tempStore(() => clock.at);
+        const driver = new ScriptedGmDriver((input, n) => (n <= 2 ? { say: ["Go."], rolls: [rollInput()] } : { say: ["Ok."] }));
+        const t = await newSession(driver, { store, now: () => clock.at, d6: always(3) });
+        await t.session.start();
+        await t.session.whenIdle();
+        const first = t.session.snapshot().pendingRolls[0]!.id;
+        await t.session.submitRoll(first, { mode: "physical", dice: "3 3 3 3", hold: true });
+        await t.session.spendEdge(first, firstBoost);
+        await t.session.whenIdle();
+        const points = () => t.session.snapshot().edge.find((e) => e.id === "kira")!.points;
+        return { ...t, points, later: (ms: number) => void (clock.at = new Date(clock.at.getTime() + ms)) };
+      };
+      const answering = await rolling();
+      expect(answering.points()).toBe(0);
+      answering.later(7 * HOUR);
+      await answering.session.submitRoll(answering.session.snapshot().pendingRolls[0]!.id, { mode: "physical", dice: "3 3 3 3", hold: true });
+      expect(answering.points()).toBe(3);
+
+      // Two Edge spent, one left: enough to hold the second roll, not to buy a hit (3) unless the Edge has started again.
+      const spending = await rolling({ boost: "bump", targets: [{ side: "mine", index: 0 }] });
+      await spending.session.submitRoll(spending.session.snapshot().pendingRolls[0]!.id, { mode: "physical", dice: "3 3 3 3", hold: true });
+      expect(spending.points()).toBe(1);
+      spending.later(7 * HOUR);
+      expect(await spending.session.spendEdge(spending.session.snapshot().pendingRolls[0]!.id, { boost: "buy_hit", times: 1 })).toEqual({ ok: true });
+    });
+
     it("is measured from the last thing that happened, not from when the session began", async () => {
       const t = await spent();
       for (let i = 0; i < 4; i++) {

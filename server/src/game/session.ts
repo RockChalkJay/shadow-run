@@ -410,7 +410,9 @@ export class GameSession {
 
   /**
    * A new sitting begins with the first words after the story has been quiet for NEW_SITTING_MS, whether or not anyone saved: Edge starts
-   * again, as the book has it at the start of a gaming session. Called before the new words are recorded, so they do not count as activity.
+   * again, as the book has it at the start of a gaming session. Called first in every player action that can spend Edge (saying something, answering or
+   * holding a roll, spending Edge), before the action is recorded, so it does not count as activity. The session's clock and the store's stamps on entries must be
+   * the same clock (they are, outside tests that set both).
    * With no story yet there is nothing to refill, since a new game starts full; a time that cannot be read is not a new sitting, so nothing is refilled by mistake.
    */
   private refreshEdgeForNewSitting(): void {
@@ -563,6 +565,7 @@ export class GameSession {
   }
 
   async submitRoll(requestId: string, answer: RollAnswer): Promise<Ack> {
+    this.refreshEdgeForNewSitting();
     // A roll can outlive its character if the party was edited while it waited; it has nobody to apply to.
     const waiting = this.rolls.list().find((r) => r.id === requestId);
     if (waiting && !this.member(waiting.characterId)) return this.dropOrphanedRoll(waiting);
@@ -674,6 +677,7 @@ export class GameSession {
 
   /** The player has seen a held roll and spends Edge on it; it then counts. */
   async spendEdge(requestId: string, choice: EdgeChoice): Promise<Ack> {
+    this.refreshEdgeForNewSitting();
     const waiting = this.rolls.list().find((r) => r.id === requestId);
     if (!waiting) return { ok: false, error: "That roll is not waiting; it may already have counted or been skipped." };
     if (!this.member(waiting.characterId)) return this.dropOrphanedRoll(waiting);
@@ -715,6 +719,7 @@ export class GameSession {
 
   /** Spends Edge on something other than a roll, and tells the GM. */
   async useEdge(characterId: string, input: EdgeUse): Promise<Ack> {
+    this.refreshEdgeForNewSitting();
     const sheet = this.member(characterId);
     if (!sheet) return { ok: false, error: `There is no character "${characterId}" at the table.` };
     const name = sheet.name;
