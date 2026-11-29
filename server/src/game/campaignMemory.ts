@@ -204,7 +204,10 @@ export function withNpc(file: string, text: string, npc: Partial<Npc> & { name: 
   return lines.join("\n");
 }
 
-/** A table row for an NPC: the parts given, over the row it replaces if there is one; a new NPC's status is Unknown until it is said. */
+/**
+ * A table row for an NPC: the parts given, over the row it replaces if there is one; a new NPC's status is Unknown until it is said.
+ * Notes are only ever added to: a new note goes after what the row already says (the owner's words included), unless it is already there.
+ */
 function npcRow(header: readonly string[], npc: Partial<Npc> & { name: string }, was?: readonly string[]): string[] {
   const row = was ? [...was] : header.map(() => "");
   const parts: Array<[string[], string | undefined]> = [
@@ -214,11 +217,22 @@ function npcRow(header: readonly string[], npc: Partial<Npc> & { name: string },
     [["stats"], npc.stats],
     [["notes"], npc.notes],
   ];
+  const notesAt = column(header, "notes");
+  const had = was && notesAt !== -1 ? was[notesAt]!.trim() : "";
+  if (npc.notes !== undefined && had !== "") parts[4]![1] = withNote(had, npc.notes);
   for (const [names, value] of parts) {
     const at = column(header, ...names);
     if (at !== -1 && value !== undefined) row[at] = value;
   }
   return row;
+}
+
+/** The notes a row already has, with a new note after them; a note that is already there, or empty, changes nothing. */
+function withNote(had: string, note: string): string {
+  const added = oneLine(note);
+  // An empty note is found in any text, so it changes nothing either.
+  if (had.toLowerCase().includes(added.toLowerCase())) return had;
+  return `${had.replace(/[.!?]?$/, (end) => end || ".")} ${added}`;
 }
 
 // ---- session log --------------------------------------------------------------------------------------------------------------
