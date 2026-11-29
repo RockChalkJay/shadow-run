@@ -3,14 +3,14 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { AttackInput, AwardEdgeInput, DealDamageInput, HealInput, EndSessionInput, JoinCombatInput, NoteNpcInput, NoteThreadInput, NpcRollInput, RecallInput, RollRequestInput, StartCombatInput } from "@shadow-run/shared";
+import { AttackInput, AwardEdgeInput, DealDamageInput, HealInput, EndSessionInput, JoinCombatInput, NoteNpcInput, NoteThreadInput, NpcRollInput, PlanMissionInput, RecallInput, RollRequestInput, StartCombatInput } from "@shadow-run/shared";
 import type { ToolReply } from "./driver.js";
 
 /** Name the GM process knows this server by; its tools appear as `mcp__gm__<tool>`. */
 export const GM_MCP_NAME = "gm";
 
 /** The tool names as the GM process calls them, for `--allowedTools`. */
-export const GM_TOOL_NAMES = ["request_roll", "roll_npc", "attack", "deal_damage", "heal", "award_edge", "start_combat", "join_combat", "next_round", "end_combat", "note_npc", "note_thread", "recall", "end_session"].map((name) => `mcp__${GM_MCP_NAME}__${name}`);
+export const GM_TOOL_NAMES = ["request_roll", "roll_npc", "attack", "deal_damage", "heal", "award_edge", "start_combat", "join_combat", "next_round", "end_combat", "note_npc", "note_thread", "plan_mission", "recall", "end_session"].map((name) => `mcp__${GM_MCP_NAME}__${name}`);
 
 export interface GmToolHandlers {
   requestRoll(input: unknown): Promise<ToolReply>;
@@ -25,6 +25,7 @@ export interface GmToolHandlers {
   heal(input: unknown): Promise<ToolReply>;
   noteNpc(input: unknown): Promise<ToolReply>;
   noteThread(input: unknown): Promise<ToolReply>;
+  planMission(input: unknown): Promise<ToolReply>;
   recall(input: unknown): Promise<ToolReply>;
   endSession(input: unknown): Promise<ToolReply>;
 }
@@ -215,10 +216,26 @@ function buildServer(handlers: GmToolHandlers): McpServer {
   );
 
   server.registerTool(
+    "plan_mission",
+    {
+      description:
+        "Plan the mission in hand privately, before you narrate it: a short title and the plan, which the players never see. " +
+        "Cover the objective and who really wants it, the opposition (named people with stats such as \"PR 3, Body 3, " +
+        "Willpower 4\", and their numbers), the places, two or three complications, the twist, and how it can end. Build it from " +
+        "the standing threads and the people already in the notes. The same title updates the plan as the story changes it; a " +
+        "new title sets the old plan aside. When the job is over, call it with done true and the outcome. Recall it with " +
+        "recall (what: mission). Never mention the plan or the notes to the players, and let them find the twist in play.",
+      inputSchema: PlanMissionInput.shape,
+    },
+    async (input) => asResult(await handlers.planMission(input)),
+  );
+
+  server.registerTool(
     "recall",
     {
       description:
-        "Read the campaign's notes back before you bring someone or something back: `what` is npc (give their `name`), npcs " +
+        "Read the campaign's notes back before you bring someone or something back: `what` is mission (your private plan for " +
+        "the job in hand), npc (give their `name`), npcs " +
         "(everyone noted), threads, sessions (the last `last` entries of the session log, 1 to 5), or history (a player " +
         "character's earlier runs, newest first: give their `name` or id, and `last` up to 20, 5 by default). Use it instead of " +
         "guessing at what happened earlier, and keep what it says to yourself.",

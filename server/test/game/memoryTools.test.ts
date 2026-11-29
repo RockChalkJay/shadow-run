@@ -55,6 +55,46 @@ describe("the GM's notes", () => {
     await expect(t.file(MEMORY_FILES.npcs)).rejects.toThrow();
   });
 
+  it("plan_mission writes the GM's private plan, updates it, sets an old one aside, and files a finished one", async () => {
+    const t = await table();
+    expect(await t.run(t.session, (ctx) => ctx.tools.planMission({ title: "The Courier", plan: "Renraku wants the case. Twist: it is empty." }))).toEqual({
+      ok: true,
+      text: 'Planned "The Courier". Keep it to yourself, and let the players find the twist in play.',
+    });
+    await t.run(t.session, (ctx) => ctx.tools.planMission({ title: "the courier", plan: "Renraku wants the case. Twist: Vesper is dead." }));
+    const memory = new CampaignMemory(t.store.dir);
+    expect(await memory.mission()).toEqual({ title: "the courier", plan: "Renraku wants the case. Twist: Vesper is dead." });
+    await t.run(t.session, (ctx) => ctx.tools.planMission({ title: "The Heist", plan: "Heist plan." }));
+    expect(await t.file(MEMORY_FILES.missions)).toContain("### the courier (set aside ");
+    expect(await t.run(t.session, (ctx) => ctx.tools.planMission({ title: "The Heist", done: true, outcome: "Clean getaway." }))).toEqual({ ok: true, text: 'Filed "The Heist" as finished.' });
+    expect(await memory.mission()).toBeNull();
+    expect(await t.file(MEMORY_FILES.missions)).toContain("**Outcome:** Clean getaway.");
+  });
+
+  it("plan_mission asks for the plan, and will finish only the mission in hand", async () => {
+    const t = await table();
+    expect(await t.run(t.session, (ctx) => ctx.tools.planMission({ title: "The Courier" }))).toMatchObject({ ok: false, text: expect.stringContaining("Give the plan") });
+    expect(await t.run(t.session, (ctx) => ctx.tools.planMission({ title: "The Courier", done: true }))).toEqual({ ok: false, text: "No mission is planned, so there is none to finish." });
+    await t.run(t.session, (ctx) => ctx.tools.planMission({ title: "The Courier", plan: "Plan." }));
+    expect(await t.run(t.session, (ctx) => ctx.tools.planMission({ title: "The Heist", done: true }))).toEqual({ ok: false, text: 'The mission in hand is "The Courier"; only it can be finished.' });
+    expect(await new CampaignMemory(t.store.dir).mission()).toEqual({ title: "The Courier", plan: "Plan." });
+  });
+
+  it("recall gives the plan back, and says when there is none", async () => {
+    const t = await table();
+    expect(await t.run(t.session, (ctx) => ctx.tools.recall({ what: "mission" }))).toEqual({ ok: true, text: "No mission is planned. Plan one with plan_mission." });
+    await t.run(t.session, (ctx) => ctx.tools.planMission({ title: "The Courier", plan: "Renraku wants the case." }));
+    expect(await t.run(t.session, (ctx) => ctx.tools.recall({ what: "mission" }))).toEqual({ ok: true, text: 'Your private plan for "The Courier" (never tell the players):\nRenraku wants the case.' });
+  });
+
+  it("puts the plan in the brief for a new conversation, clipped, and marks it private", async () => {
+    const t = await table({ [MEMORY_FILES.missions]: `# Mission Notes\n\n## Active mission: The Courier\n\n${"x".repeat(2000)}\n` });
+    const brief = (await (await t.ctxOf()).brief?.())!;
+    expect(brief).toContain('Your private plan for the mission in hand, "The Courier" (never tell the players; recall it with what: mission for all of it):');
+    expect(brief).toContain(`${"x".repeat(1499)}…`);
+    expect(brief).not.toContain("x".repeat(1500));
+  });
+
   it("note_npc does not take a player character's name", async () => {
     const t = await table();
     expect(await t.run(t.session, (ctx) => ctx.tools.noteNpc({ name: "kira", status: "Ally" }))).toEqual({ ok: false, text: "Kira is a player character. The notes list non-player characters only." });

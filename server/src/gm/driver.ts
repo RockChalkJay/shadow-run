@@ -28,6 +28,8 @@ export interface GmTools {
   noteNpc(input: unknown): Promise<ToolReply>;
   /** Writes down a plot thread, or updates it. */
   noteThread(input: unknown): Promise<ToolReply>;
+  /** Writes the GM's private plan for the mission in hand, or files it as finished. */
+  planMission(input: unknown): Promise<ToolReply>;
   /** Reads the campaign's notes back: an NPC, all of them, the threads, or the last sessions. */
   recall(input: unknown): Promise<ToolReply>;
   /** Writes up the session in the log, once the table has asked to wrap up; the session is then over. */

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CampaignMemory, formatBrief, MEMORY_FILES, npcLine, parseNpcs, parseSessions, parseThreads, recallText, withNpc, withSession, withThread, type LoggedSession, type Npc, type Thread } from "../../src/game/campaignMemory.js";
+import { CampaignMemory, formatBrief, MEMORY_FILES, npcLine, parseMission, parseNpcs, parseSessions, parseThreads, recallText, withMission, withNpc, withSession, withThread, type LoggedSession, type Npc, type Thread } from "../../src/game/campaignMemory.js";
 
 // Files laid out the way a table keeps them by hand.
 const BIBLE = `# Campaign Bible
@@ -435,5 +435,70 @@ describe("what the GM recalls", () => {
   it("clips a long session", () => {
     const long = { ...notes, sessions: [{ number: 1, heading: "Session 1", body: "z".repeat(5000) }] };
     expect(recallText({ what: "sessions" }, long).text.length).toBeLessThan(1600);
+  });
+});
+
+describe("the GM's mission notes", () => {
+  const DATE = "2026-11-30";
+
+  it("starts a file with a heading and the active mission, and reads it back", () => {
+    const text = withMission("", { title: "The Courier", plan: "Kesler's client is Renraku.\n\nTwist: the case is empty." }, DATE);
+    expect(text).toBe("# Mission Notes\n\nThe GM's private plans for the job in hand. Players: no peeking.\n\n## Active mission: The Courier\n\nKesler's client is Renraku.\n\nTwist: the case is empty.\n");
+    expect(parseMission(text)).toEqual({ title: "The Courier", plan: "Kesler's client is Renraku.\n\nTwist: the case is empty." });
+    expect(parseMission("# Mission Notes\n\nNothing yet.\n")).toBeNull();
+  });
+
+  it("rewrites the plan of the same mission in place, whatever the capitals", () => {
+    const one = withMission("", { title: "The Courier", plan: "Old plan." }, DATE);
+    const two = withMission(one, { title: "the courier", plan: "New plan." }, DATE);
+    expect(parseMission(two)).toEqual({ title: "the courier", plan: "New plan." });
+    expect(two).not.toContain("Old plan.");
+    expect(two).not.toContain("Finished missions");
+  });
+
+  it("sets an unfinished mission aside, plan and all, when a new one is planned", () => {
+    const one = withMission("", { title: "The Courier", plan: "Courier plan." }, DATE);
+    const two = withMission(one, { title: "The Heist", plan: "Heist plan." }, DATE);
+    expect(parseMission(two)).toEqual({ title: "The Heist", plan: "Heist plan." });
+    expect(two).toContain("## Finished missions\n\n### The Courier (set aside 2026-11-30)\n\nCourier plan.");
+  });
+
+  it("files a finished mission with its outcome, and leaves no mission active", () => {
+    const one = withMission("", { title: "The Courier", plan: "Courier plan." }, DATE);
+    const done = withMission(one, { title: "The Courier", done: true, outcome: "Delivered, but Vesper was dead." }, DATE);
+    expect(parseMission(done)).toBeNull();
+    expect(done).toContain("### The Courier (finished 2026-11-30)\n\nCourier plan.\n\n**Outcome:** Delivered, but Vesper was dead.");
+    const revised = withMission(one, { title: "The Courier", done: true, plan: "What it really was." }, DATE);
+    expect(revised).toContain("### The Courier (finished 2026-11-30)\n\nWhat it really was.");
+    expect(revised).not.toContain("Courier plan.");
+  });
+
+  it("changes nothing when asked to finish a mission that is not the active one, or when none is", () => {
+    const one = withMission("", { title: "The Courier", plan: "Courier plan." }, DATE);
+    expect(withMission(one, { title: "The Heist", done: true }, DATE)).toBe(one);
+    expect(withMission("# Mission Notes\n", { title: "The Heist", done: true }, DATE)).toBe("# Mission Notes\n");
+  });
+
+  it("escapes headings in a plan, so a structured plan stays one section and is read back whole", () => {
+    const plan = "Renraku wants it.\n\n## Opposition\n\nTwo guards, PR 3.\n\n# The twist\n\nThe case is empty.";
+    const one = withMission("", { title: "The Courier", plan }, DATE);
+    expect(parseMission(one)!.plan).toContain("The case is empty.");
+    const two = withMission(one, { title: "The Courier", plan: "Shorter plan." }, DATE);
+    expect(two).not.toContain("Two guards");
+    expect(two).not.toContain("The case is empty.");
+    const done = withMission(two, { title: "The Courier", done: true, plan: "## What happened\n\nIt went wrong." }, DATE);
+    expect(done).toContain("\\## What happened");
+    expect(parseMission(withMission(done, { title: "Next", plan: "Next plan." }, DATE))).toEqual({ title: "Next", plan: "Next plan." });
+  });
+
+  it("keeps every word the owner wrote around it, and adds finished missions after the earlier ones", () => {
+    const owner = "# Mission Notes\n\nMy own reminder: keep it grim.\n\n## Active mission: Old Job\n\nOld plan.\n\n## Ideas\n\n- a dragon, someday\n\n## Finished missions\n\n### Ghost Train (finished 2026-03-22)\n\nDone by hand.\n";
+    const after = withMission(owner, { title: "The Courier", plan: "Courier plan." }, DATE);
+    expect(after).toContain("My own reminder: keep it grim.");
+    expect(after).toContain("## Ideas\n\n- a dragon, someday");
+    expect(after.indexOf("### Ghost Train")).toBeLessThan(after.indexOf("### Old Job (set aside 2026-11-30)"));
+    expect(after).toContain("Done by hand.");
+    expect(parseMission(after)).toEqual({ title: "The Courier", plan: "Courier plan." });
+    expect(after.indexOf("## Active mission: The Courier")).toBeLessThan(after.indexOf("## Finished missions"));
   });
 });
