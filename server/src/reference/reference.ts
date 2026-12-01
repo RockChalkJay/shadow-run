@@ -87,6 +87,9 @@ export class Reference {
       const found = await finder.find(queries[0]!, kind);
       if (!found) return { note: "Nothing usable was found on the web. Carry on with what you know." };
       const { sourceUrl, ...entry } = found;
+      // The finder may return the full name of something the list has under a shorter wording. What is there stays as it is.
+      const have = await catalog.find(entry.name, entry.kind);
+      if (have) return { note: `The table's list already has "${have.name}", so the web find was not saved over it.` };
       const saved = await catalog.add(entry, { kind: "web", ...(sourceUrl && { ref: sourceUrl }) }, false, this.parts.now?.());
       const [hit] = await catalog.search(saved.name, { kind: saved.kind });
       return { hit: hit ?? { key: saved.id, label: "the table's list", text: saved.text }, note: "" };

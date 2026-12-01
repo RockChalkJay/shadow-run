@@ -30,6 +30,9 @@ function jsonIn(text: string): unknown {
   }
 }
 
+/** Text from a web page as one plain line: control characters and line breaks become spaces, so it cannot imitate the layout around it. */
+const oneLine = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
+
 /** A web address of a page, or nothing: anything that is not http or https is dropped. */
 function pageAddress(url: string | undefined): string | undefined {
   if (!url) return undefined;
@@ -79,6 +82,7 @@ export class ClaudeWebFinder implements ReferenceFinder {
     const found = Found.safeParse(jsonIn(reply));
     if (!found.success) return null;
     const { sourceUrl, ...entry } = found.data;
-    return { ...entry, sourceUrl: pageAddress(sourceUrl) };
+    const stats = entry.stats && Object.fromEntries(Object.entries(entry.stats).map(([k, v]) => [oneLine(k), typeof v === "string" ? oneLine(v) : v]));
+    return { ...entry, name: oneLine(entry.name), text: oneLine(entry.text), ...(stats && { stats }), sourceUrl: pageAddress(sourceUrl) };
   }
 }

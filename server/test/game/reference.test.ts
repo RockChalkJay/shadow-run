@@ -248,6 +248,15 @@ describe("looking on the web", () => {
     expect(again.text).toContain("already has an entry of that name");
   });
 
+  it("never saves a find over an entry the list already has, even when it was asked for by a shorter name", async () => {
+    const mine = { id: "item-ares-predator-vi", ...PREDATOR, text: "The table's own ruling.", stats: { damageValue: 9 }, source: { kind: "gm" }, confirmed: true, added: "t" };
+    const { c, ref } = await setup({ find: async () => ({ ...found, text: "Web text.", stats: { damageValue: 3 } }) }, [mine]);
+    const reply = await ref.lookup({ queries: ["Predator VI"], web: true });
+    expect(await c.find("Ares Predator VI")).toMatchObject({ text: "The table's own ruling.", stats: { damageValue: 9 }, source: { kind: "gm" }, confirmed: true });
+    expect(reply.text).toContain('already has "Ares Predator VI", so the web find was not saved over it');
+    expect(await c.all()).toHaveLength(1);
+  });
+
   it("does not look when the list already has an entry of that name, in any of the wordings", async () => {
     const find = vi.fn(async () => found);
     const { ref } = await setup({ find }, [{ id: "i", ...PREDATOR, source: { kind: "gm" }, confirmed: true, added: "t" }]);

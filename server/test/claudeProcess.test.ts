@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { GmEvent } from "@shadow-run/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildArgs, childEnv, runGmTurn, stopAllGmProcesses, type GmTurnOptions } from "../src/gm/claudeProcess.js";
+import { buildArgs, childEnv, linesOf, runGmTurn, stopAllGmProcesses, type GmTurnOptions } from "../src/gm/claudeProcess.js";
+import { Readable } from "node:stream";
 
 const path = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 const FAKE_CLAUDE = path("./fake-claude.mjs");
@@ -256,5 +257,27 @@ describe("runGmTurn", () => {
     setTimeout(() => controller.abort(), 300);
     const events = await turn({ signal: controller.signal });
     expect(events).toEqual([{ type: "error", message: "The GM turn was cancelled." }]);
+  });
+});
+
+describe("linesOf", () => {
+  const read = async (chunks: Array<Buffer | string>) => {
+    const out: string[] = [];
+    for await (const line of linesOf(Readable.from(chunks))) out.push(line);
+    return out;
+  };
+
+  it("splits on the newline only, keeping a line separator inside a line whole", async () => {
+    expect(await read(['{"text":"a\u2028b\u2029c"}\n{"x":1}\n'])).toEqual(['{"text":"a\u2028b\u2029c"}', '{"x":1}']);
+  });
+
+  it("joins a line split between chunks, drops a carriage return, and gives the last line without a newline", async () => {
+    expect(await read(['{"a"', ':1}\r\n{"b"', ":2}"])).toEqual(['{"a":1}', '{"b":2}']);
+    expect(await read([""])).toEqual([]);
+  });
+
+  it("decodes a character of several bytes that arrives in two chunks", async () => {
+    const bytes = Buffer.from("héllo ¥\n", "utf8");
+    expect(await read([bytes.subarray(0, 2), bytes.subarray(2, bytes.length - 3), bytes.subarray(bytes.length - 3)])).toEqual(["héllo ¥"]);
   });
 });
