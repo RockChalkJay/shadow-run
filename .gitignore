@@ -18,4 +18,4 @@ scenarios/
 docs/rules/
 
 # The table's own list of gear, spells and more (reference/entries.json), which the GM and the web add to
-reference/
+/reference/
