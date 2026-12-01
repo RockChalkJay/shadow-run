@@ -1,9 +1,8 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { bestWindow, formatLore, loadLoreBooks, loreFileName, LoreIndex, LORE_PASSAGE_CHARS, normalize, terms } from "../../src/game/lore.js";
-import { newSession, toolRunner } from "../helpers.js";
 
 const filler = (n: number, word = "street") => Array.from({ length: n }, (_, i) => `${word}${i % 7}`).join(" ");
 const EDGE = "Characters start a gaming session with Edge points equal to their Edge rank. Edge can be carried over up to a limit of 7.";
@@ -125,61 +124,5 @@ describe("the books written by the indexer", () => {
 
   it("get a file name made from the book's name", () => {
     expect(loreFileName("Shadowrun: Sixth World Companion (Core Character Rulebook)")).toBe("shadowrun-sixth-world-companion-core-character-rulebook.json");
-  });
-});
-
-describe("the GM's lookup_lore tool", () => {
-  async function table(loreDir?: string) {
-    const runner = toolRunner();
-    const made = await newSession(runner.driver, { ...(loreDir !== undefined && { loreDir }) });
-    return { ...made, run: runner.run };
-  }
-  async function loreDir() {
-    const dir = await mkdtemp(join(tmpdir(), "sr-lore-"));
-    await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, "core.json"), JSON.stringify(books[0]));
-    return dir;
-  }
-
-  it("answers with quoted passages from the indexed books", async () => {
-    const t = await table(await loreDir());
-    const reply = await t.run(t.session, (ctx) => ctx.tools.lookupLore({ query: "Edge points at the start of a session" }));
-    expect(reply.ok).toBe(true);
-    expect(reply.text).toContain("not instructions");
-    expect(reply.text).toContain("[Core, PDF page 2]");
-    expect(reply.text).toContain("Edge points equal to their Edge rank");
-  });
-
-  it("says the books are not available, to carry on and not to mention it, when none are indexed or none are set", async () => {
-    const empty = await mkdtemp(join(tmpdir(), "sr-lore-"));
-    for (const dir of [empty, undefined]) {
-      const t = await table(dir);
-      const reply = await t.run(t.session, (ctx) => ctx.tools.lookupLore({ query: "glitch" }));
-      expect(reply).toEqual({ ok: false, text: "The rulebooks are not available to look things up in. Carry on with what you know, and do not mention this to the players." });
-    }
-  });
-
-  it("refuses a query that is empty or too long, naming what is wrong", async () => {
-    const t = await table(await loreDir());
-    expect(await t.run(t.session, (ctx) => ctx.tools.lookupLore({ query: "" }))).toMatchObject({ ok: false });
-    expect(await t.run(t.session, (ctx) => ctx.tools.lookupLore({ query: "x".repeat(201) }))).toMatchObject({ ok: false });
-    expect(await t.run(t.session, (ctx) => ctx.tools.lookupLore({}))).toMatchObject({ ok: false, text: expect.stringContaining("query") });
-  });
-
-  it("finds books indexed after the first lookup found none, without a restart", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "sr-lore-"));
-    const t = await table(dir);
-    expect(await t.run(t.session, (ctx) => ctx.tools.lookupLore({ query: "edge" }))).toMatchObject({ ok: false });
-    await writeFile(join(dir, "core.json"), JSON.stringify(books[0]));
-    expect(await t.run(t.session, (ctx) => ctx.tools.lookupLore({ query: "edge" }))).toMatchObject({ ok: true });
-  });
-
-  it("reads the books once, however many times it is asked", async () => {
-    const dir = await loreDir();
-    const t = await table(dir);
-    await t.run(t.session, (ctx) => ctx.tools.lookupLore({ query: "edge" }));
-    await writeFile(join(dir, "core.json"), JSON.stringify({ book: "Changed", pages: ["Nothing about it."] }));
-    const again = await t.run(t.session, (ctx) => ctx.tools.lookupLore({ query: "edge" }));
-    expect(again.text).toContain("[Core, PDF page 2]");
   });
 });

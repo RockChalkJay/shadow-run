@@ -33,10 +33,6 @@ export const PlanMissionInput = z.object({
 });
 export type PlanMissionInput = z.infer<typeof PlanMissionInput>;
 
-/** A question for the rulebooks: a few words naming the rule or the place, person or thing. */
-export const LookupLoreInput = z.object({ query: z.string().trim().min(2).max(200) });
-export type LookupLoreInput = z.infer<typeof LookupLoreInput>;
-
 /** What the GM asks the notes for. `name` goes with `npc`, and `last` with `sessions`. */
 export const RecallInput = z.object({
   what: z.enum(["npc", "npcs", "threads", "sessions", "history", "mission"]),

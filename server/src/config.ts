@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SCENARIO_NAME, scenarioCampaign } from "./game/scenario.js";
+import { defaultReferenceDir } from "./reference/index.js";
 
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
@@ -24,6 +25,10 @@ export interface Config {
   claudeBin?: string;
   /** Where `npm run lore:index` wrote the rulebooks' text, for the GM's lookups. */
   loreDir: string;
+  /** Where the table's list of gear, spells and more is kept (`entries.json`). */
+  referenceDir: string;
+  /** The model that reads the web for the GM's reference lookups: a small one is enough. */
+  referenceModel: string;
 }
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -76,6 +81,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     devPort: port("WEB_PORT", env.WEB_PORT, 5173),
     campaignsDir: env.SHADOWRUN_CAMPAIGNS ?? join(repoRoot, "campaigns"),
     loreDir: defaultLoreDir(env),
+    referenceDir: defaultReferenceDir(env),
+    referenceModel: env.SHADOWRUN_REFERENCE_MODEL ?? "haiku",
     scenariosDir: env.SHADOWRUN_SCENARIOS ?? join(repoRoot, "scenarios"),
     campaign,
     ...(scenario !== undefined && { scenario }),
