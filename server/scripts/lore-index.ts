@@ -1,4 +1,4 @@
-// Reads the rulebooks in docs/rules/ into plain text, a page at a time, for the GM's `lookup_lore` tool. The text goes in
+// Reads the rulebooks in docs/rules/ into plain text, a page at a time, for the GM's `lookup_reference` tool. The text goes in
 // docs/rules/.text/, which git ignores along with the books, so nothing from them is ever committed or published.
 //
 //   npm run lore:index

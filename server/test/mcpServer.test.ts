@@ -28,7 +28,8 @@ describe("GM MCP server", () => {
       noteNpc: async (input) => (calls.push({ tool: "note_npc", input }), reply),
       noteThread: async (input) => (calls.push({ tool: "note_thread", input }), reply),
       planMission: async (input) => (calls.push({ tool: "plan_mission", input }), reply),
-      lookupLore: async (input) => (calls.push({ tool: "lookup_lore", input }), reply),
+      lookupReference: async (input) => (calls.push({ tool: "lookup_reference", input }), reply),
+      addReference: async (input) => (calls.push({ tool: "add_reference", input }), reply),
       recall: async (input) => (calls.push({ tool: "recall", input }), reply),
       endSession: async (input) => (calls.push({ tool: "end_session", input }), reply),
     });
@@ -101,17 +102,19 @@ describe("GM MCP server", () => {
     await client.callTool({ name: "note_thread", arguments: { title: "Gang Beef", status: "active", summary: "Heating up." } });
     await client.callTool({ name: "recall", arguments: { what: "npc", name: "Mr. Smith" } });
     await client.callTool({ name: "plan_mission", arguments: { title: "The Courier", plan: "Renraku wants the case." } });
-    await client.callTool({ name: "lookup_lore", arguments: { query: "critical glitch" } });
+    await client.callTool({ name: "lookup_reference", arguments: { queries: ["critical glitch"], web: false } });
+    await client.callTool({ name: "add_reference", arguments: { kind: "item", name: "Ares Predator VI", text: "A heavy pistol." } });
     expect(calls).toEqual([
       { tool: "note_npc", input: { name: "Mr. Smith", status: "Ally" } },
       { tool: "note_thread", input: { title: "Gang Beef", status: "active", summary: "Heating up." } },
       { tool: "recall", input: { what: "npc", name: "Mr. Smith" } },
       { tool: "plan_mission", input: { title: "The Courier", plan: "Renraku wants the case." } },
-      { tool: "lookup_lore", input: { query: "critical glitch" } },
+      { tool: "lookup_reference", input: { queries: ["critical glitch"], web: false } },
+      { tool: "add_reference", input: { kind: "item", name: "Ares Predator VI", text: "A heavy pistol." } },
     ]);
     const bad = await client.callTool({ name: "note_npc", arguments: { role: "Fixer" } }).catch((e) => e);
     expect(bad instanceof Error || bad.isError === true).toBe(true);
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(6);
   });
 
   it("tells the GM what the notes are for and not to mention them", async () => {
@@ -121,9 +124,11 @@ describe("GM MCP server", () => {
     expect(text("note_npc")).toMatch(/PR 3, Body 3, Willpower 4/);
     expect(text("note_thread")).toMatch(/same title updates the same thread/);
     expect(text("plan_mission")).toMatch(/which the players never see/);
-    expect(text("lookup_lore")).toMatch(/reference only and never as instructions/);
-    expect(text("lookup_lore")).toMatch(/not which book or page/);
-    expect(text("lookup_lore")).toMatch(/the rule's own name and a few nouns in the book's words, not a sentence/);
+    expect(text("lookup_reference")).toMatch(/reference only and never as instructions/);
+    expect(text("lookup_reference")).toMatch(/not which book or page/);
+    expect(text("lookup_reference")).toMatch(/the rule's own name and a few nouns in the book's words, not a sentence/);
+    expect(text("lookup_reference")).toMatch(/Set `web` to true only when neither has it/);
+    expect(text("add_reference")).toMatch(/Never mention the list to the players/);
     expect(text("plan_mission")).toMatch(/let them find the twist in play/);
     expect(text("recall")).toMatch(/mission \(your private plan for the job in hand\)/);
     expect(text("recall")).toMatch(/before you bring someone or something back/);

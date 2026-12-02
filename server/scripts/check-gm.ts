@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CharacterSheet, ServerEvent } from "@shadow-run/shared";
 import { defaultLoreDir, parseEffort } from "../src/config.js";
+import { createReference } from "../src/reference/index.js";
 import { demoParty } from "../src/game/demoParty.js";
 import { GameSession } from "../src/game/session.js";
 import { CampaignStore } from "../src/game/store.js";
@@ -42,7 +43,7 @@ const tap = (inner: GmDriver): GmDriver => ({
 
 async function open(store: CampaignStore, party: CharacterSheet[]) {
   const real = await ClaudeGmDriver.start({ party, model, effort });
-  const session = await GameSession.create({ loreDir: defaultLoreDir(), store, party, driver: tap(real), emit: (e) => events.push(e) });
+  const session = await GameSession.create({ reference: createReference({ loreDir: defaultLoreDir() }), store, party, driver: tap(real), emit: (e) => events.push(e) });
   return { session, close: async () => (await session.close(), await real.close()) };
 }
 

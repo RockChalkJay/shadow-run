@@ -8,7 +8,8 @@ import {
   NoteNpcInput,
   NoteThreadInput,
   NpcRollInput,
-  LookupLoreInput,
+  AddReferenceInput,
+  LookupReferenceInput,
   PlanMissionInput,
   RecallInput,
   type RewardInput,
@@ -39,7 +40,7 @@ import {
 import { z } from "zod";
 import { basename } from "node:path";
 import { CampaignMemory, memoryBrief, npcLine, recallText } from "./campaignMemory.js";
-import { formatLore, loadLoreBooks, LoreIndex } from "./lore.js";
+import type { Reference } from "../reference/index.js";
 import { applyRunUpdate, describeChanges, saveSheetWithCopy, type RunUpdate } from "./characterUpdate.js";
 import { withBurnedEdge } from "./burned.js";
 import { historyRecall } from "./sheetText.js";
@@ -130,8 +131,8 @@ export interface SessionOptions {
   rules?: Ruleset;
   /** The campaign's notes, which the GM writes and reads; by default the files in the store's folder. */
   memory?: CampaignMemory;
-  /** Where the rulebooks' text is kept for the GM's lookups (written by `npm run lore:index`); no lookups without it. */
-  loreDir?: string;
+  /** The table's reference (rulebooks, list of gear and more, web finder); by default the owner's list with no rulebooks indexed. */
+  reference?: Reference;
   /** For testing: every roll is held until it is kept, and a held roll can be rolled again. */
   testMode?: boolean;
   /** Longest a GM turn may take before it is stopped. */
@@ -159,6 +160,9 @@ function wrapUpText(digest: string): string {
     .filter(Boolean)
     .join("\n\n");
 }
+
+/** What the GM is told when the game has no reference at all. */
+const NO_REFERENCE = "The table's reference is not available. Carry on with what you know, and do not mention this to the players.";
 
 /** What the GM is told when the notes cannot be read or saved: not why, and not to speak of it. */
 const NOTES_UNAVAILABLE = "The campaign notes cannot be used just now, so carry on without them. Do not mention this to the players.";
@@ -940,7 +944,8 @@ export class GameSession {
       noteNpc: (input) => whileCurrent(() => this.noteNpc(input)),
       noteThread: (input) => whileCurrent(() => this.noteThread(input)),
       planMission: (input) => whileCurrent(() => this.planMission(input)),
-      lookupLore: (input) => whileCurrent(() => this.lookupLore(input)),
+      lookupReference: (input) => whileCurrent(() => this.lookupReference(input)),
+      addReference: (input) => whileCurrent(() => this.addReference(input)),
       recall: (input) => whileCurrent(() => this.recall(input)),
       endSession: (input) => whileCurrent(() => this.endSession(input)),
     };
@@ -985,19 +990,21 @@ export class GameSession {
     }
   }
 
-  /** The rulebooks, read when first asked and kept once found; looked for again while none have been indexed. */
-  private lore: Promise<LoreIndex | null> | undefined;
-
-  /** A rule or setting detail from the owner's rulebooks, as short quoted passages. */
-  private async lookupLore(input: unknown): Promise<ToolReply> {
-    const parsed = LookupLoreInput.safeParse(input);
+  /** A rule, an item or a detail of the setting from the table's reference, as short quoted entries and passages. */
+  private async lookupReference(input: unknown): Promise<ToolReply> {
+    const parsed = LookupReferenceInput.safeParse(input);
     if (!parsed.success) return { ok: false, text: z.prettifyError(parsed.error) };
-    this.lore ??= this.opts.loreDir ? loadLoreBooks(this.opts.loreDir).then((books) => (books.length > 0 ? new LoreIndex(books) : null)) : Promise.resolve(null);
-    const index = await this.lore;
-    // Not found yet: the table may index the books while the server runs, so ask the folder again next time.
-    if (!index) this.lore = undefined;
-    if (!index) return { ok: false, text: "The rulebooks are not available to look things up in. Carry on with what you know, and do not mention this to the players." };
-    return { ok: true, text: formatLore(index.search(parsed.data.query)) };
+    if (!this.opts.reference) return { ok: false, text: NO_REFERENCE };
+    const reply = await this.opts.reference.lookup(parsed.data);
+    return reply.ok ? reply : { ok: false, text: `${reply.text} Carry on with what you know, and do not mention this to the players.` };
+  }
+
+  /** An entry the GM writes into the table's list. */
+  private async addReference(input: unknown): Promise<ToolReply> {
+    const parsed = AddReferenceInput.safeParse(input);
+    if (!parsed.success) return { ok: false, text: z.prettifyError(parsed.error) };
+    if (!this.opts.reference) return { ok: false, text: NO_REFERENCE };
+    return this.opts.reference.add(parsed.data);
   }
 
   /** The GM's private plan for the mission in hand, in the mission notes, or the mission filed as finished. */

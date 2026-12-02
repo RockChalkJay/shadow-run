@@ -93,7 +93,7 @@ describe("a turn with the CLI", () => {
     expect(run).toMatchObject({
       stdin: "BEGIN SESSION. Open the first scene.",
       model: "haiku",
-      allowedTools: "mcp__gm__request_roll,mcp__gm__roll_npc,mcp__gm__attack,mcp__gm__deal_damage,mcp__gm__heal,mcp__gm__award_edge,mcp__gm__start_combat,mcp__gm__join_combat,mcp__gm__next_round,mcp__gm__end_combat,mcp__gm__note_npc,mcp__gm__note_thread,mcp__gm__plan_mission,mcp__gm__lookup_lore,mcp__gm__recall,mcp__gm__end_session",
+      allowedTools: "mcp__gm__request_roll,mcp__gm__roll_npc,mcp__gm__attack,mcp__gm__deal_damage,mcp__gm__heal,mcp__gm__award_edge,mcp__gm__start_combat,mcp__gm__join_combat,mcp__gm__next_round,mcp__gm__end_combat,mcp__gm__note_npc,mcp__gm__note_thread,mcp__gm__plan_mission,mcp__gm__lookup_reference,mcp__gm__add_reference,mcp__gm__recall,mcp__gm__end_session",
       settingSources: "",
     });
     expect(run?.systemPrompt).toContain("Kira (id: kira)");

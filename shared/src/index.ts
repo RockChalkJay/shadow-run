@@ -4,5 +4,6 @@ export * from "./damage.js";
 export * from "./events.js";
 export * from "./memory.js";
 export * from "./protocol.js";
+export * from "./reference.js";
 export * from "./roll.js";
 export * from "./sheet.js";

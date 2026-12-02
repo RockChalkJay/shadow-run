@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { loadConfig } from "./config.js";
+import { ClaudeWebFinder, createReference } from "./reference/index.js";
 import { demoParty } from "./game/demoParty.js";
 import { loadScenario } from "./game/scenario.js";
 import { GameSession } from "./game/session.js";
@@ -47,7 +48,7 @@ async function main() {
   }
 
   const hub = new Hub({ port: config.port, allowedOrigins: (port) => allowedOrigins(port, config.devPort) });
-  const session = await GameSession.create({ store, party, driver, emit: (event) => hub.broadcast(event), testMode: config.testMode, loreDir: config.loreDir });
+  const session = await GameSession.create({ store, party, driver, emit: (event) => hub.broadcast(event), testMode: config.testMode, reference: createReference({ loreDir: config.loreDir, referenceDir: config.referenceDir, ...(config.gm === "claude" && { finder: new ClaudeWebFinder({ model: config.referenceModel, ...(config.claudeBin && { claudeBin: config.claudeBin }) }) }) }) });
   if (config.testMode) console.log("Test mode is on: every roll waits to be kept, and can be rolled again until then.");
   hub.attach(session);
   const port = await hub.listen();

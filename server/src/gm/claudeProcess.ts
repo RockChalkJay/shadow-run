@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { userInfo } from "node:os";
-import { createInterface } from "node:readline";
+import { StringDecoder } from "node:string_decoder";
 import type { GmEvent } from "@shadow-run/shared";
 import { parseStreamLine } from "./streamParser.js";
 
@@ -64,6 +64,26 @@ export function buildArgs(opts: GmTurnOptions): string[] {
   if (opts.effort) args.push("--effort", opts.effort);
   if (opts.sessionId) args.push("--resume", opts.sessionId);
   return args;
+}
+
+/**
+ * The lines of a stream, split on the newline only. The CLI writes one JSON object to a line, and a text that holds U+2028 or U+2029
+ * is left whole inside it, which a line reader that also splits on those would cut in two, losing the words around the cut.
+ */
+export async function* linesOf(stream: AsyncIterable<Buffer | string>): AsyncGenerator<string> {
+  // A character of several bytes may arrive split between two chunks, so the bytes are decoded together.
+  const decoder = new StringDecoder("utf8");
+  let rest = "";
+  for await (const chunk of stream) {
+    rest += typeof chunk === "string" ? chunk : decoder.write(chunk);
+    let at: number;
+    while ((at = rest.indexOf("\n")) !== -1) {
+      yield rest.slice(0, at).replace(/\r$/, "");
+      rest = rest.slice(at + 1);
+    }
+  }
+  rest += decoder.end();
+  if (rest) yield rest;
 }
 
 /** The environment a GM process gets: ours, minus anything that would bill somewhere else, plus what the CLI needs to find the login. */
@@ -153,7 +173,7 @@ export async function* runGmTurn(opts: GmTurnOptions): AsyncGenerator<GmEvent> {
     let finished = false;
     // A failed turn's error is held back until the process has exited, because the CLI says why on stderr.
     let failed: Extract<GmEvent, { type: "error" }> | undefined;
-    for await (const line of createInterface({ input: child.stdout })) {
+    for await (const line of linesOf(child.stdout)) {
       for (const event of parseStreamLine(line)) {
         if (event.type === "error") {
           failed = event;
