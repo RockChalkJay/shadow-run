@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { arrayIn, Catalog, claudePageReader, findTablePages, readPage, seedPages, whyNotOnPage, type PageReader } from "../../src/reference/index.js";
+import { arrayIn, Catalog, claudePageReader, findTablePages, pagesLeft, readPage, seedPages, whyNotOnPage, type PageReader } from "../../src/reference/index.js";
 
 const FAKE = fileURLToPath(new URL("../fake-claude-gm.mjs", import.meta.url));
 afterEach(() => vi.unstubAllEnvs());
@@ -26,6 +26,15 @@ describe("finding the pages with tables", () => {
   });
   it("does not take spell lines or vehicle blocks, whose numbers cannot be tied to their names", () => {
     expect(findTablePages(["RANGE LOS TYPE P DURATION I LOS LOS LOS LOS", "HANDLING ACCELERATION SPEED INTERVAL"])).toEqual([]);
+  });
+});
+
+describe("the pages left to read", () => {
+  it("leaves out the pages an earlier run read, and gives every chosen page again when asked to redo", () => {
+    expect(pagesLeft([254, 256, 262], [256], false)).toEqual([254, 262]);
+    expect(pagesLeft([254, 256, 262], [256, 999], true)).toEqual([254, 256, 262]);
+    expect(pagesLeft([254], [], false)).toEqual([254]);
+    expect(pagesLeft([], [1], false)).toEqual([]);
   });
 });
 
@@ -159,6 +168,7 @@ describe("the page reader", () => {
     expect(run!.stdin).toBe(`Core, PDF page 256:\n\n${PAGE}`);
     expect(run!.model).toBe("sonnet");
     expect(run!.systemPrompt).toContain("copy every number exactly as written");
+    expect(run!.systemPrompt).toContain("add nothing the page does not say");
   });
   it("fails when the process does", async () => {
     const dir = await mkdtemp(join(tmpdir(), "sr-seed-cli-"));

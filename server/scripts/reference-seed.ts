@@ -7,7 +7,7 @@
 //   npm run reference:seed                          show the pages it would read, and what they hold
 //   npm run reference:seed -- --run                 read them (the first run reads every table page it finds)
 //   npm run reference:seed -- --run --pages 254-256,262    read only these pages (of every book, or of --book)
-//   npm run reference:seed -- --run --refresh       read again, replacing entries that came from a rulebook
+//   npm run reference:seed -- --run --refresh       read the pages again, replacing entries that came from a rulebook
 //   npm run reference:seed -- --run --again         read pages that an earlier run already read
 //   --book "6e 2019"      only the book whose name has these words      --model haiku     a cheaper reader
 //
@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { defaultLoreDir } from "../src/config.js";
 import { loadLoreBooks } from "../src/game/lore.js";
-import { Catalog, claudePageReader, defaultReferenceDir, findTablePages, seedPages } from "../src/reference/index.js";
+import { Catalog, claudePageReader, defaultReferenceDir, findTablePages, pagesLeft, seedPages } from "../src/reference/index.js";
 
 const { values } = parseArgs({
   options: {
@@ -58,8 +58,8 @@ async function main() {
 
   const plan = books.map((b) => {
     const wanted = values.pages ? pageList(values.pages).filter((n) => n <= b.pages.length) : findTablePages(b.pages);
-    const done = new Set(values.again ? [] : (progress[b.book] ?? []));
-    const todo = wanted.filter((n) => !done.has(n));
+    // A refresh reads its pages again: pages an earlier run read would otherwise be skipped before the reader was asked.
+    const todo = pagesLeft(wanted, progress[b.book] ?? [], values.again || values.refresh);
     return { book: b, wanted, todo, chars: todo.reduce((sum, n) => sum + (b.pages[n - 1]?.length ?? 0), 0) };
   });
   for (const p of plan) console.log(`${p.book.book}: ${p.todo.length} page(s) to read of ${p.wanted.length} chosen (${Math.round(p.chars / 1000)}k characters): ${p.todo.join(", ") || "none"}`);

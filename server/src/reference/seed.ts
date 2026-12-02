@@ -86,7 +86,7 @@ export async function readPage(read: PageReader, page: { book: string; number: n
   return { entries, dropped, unreadable: false };
 }
 
-const SYSTEM_PROMPT = `You read one page of a Shadowrun 6th Edition rulebook, flattened to plain text, and list the things on it that have stats in a table or a stat block: weapons, armor, gear and accessories, cyberware, bioware, programs, vehicles, drones, spells, adept powers. Reply with ONLY a JSON array, one object for each, and nothing else:
+const SYSTEM_PROMPT = `You read one page of a Shadowrun 6th Edition rulebook, flattened to plain text, and list the things on it that have stats in a table or a stat block: weapons, armor, gear and accessories, cyberware, bioware, programs, vehicles, drones, spells, adept powers. Reply with ONLY a JSON array, one object for each, and nothing else. Keep the text field to the sort of thing it is ("A heavy pistol.", "Light armor.") and add nothing the page does not say:
 
 [{"kind": "item" | "spell" | "vehicle" | "other", "category": "weapon" | "armor" | "cyberware" | "drone" | "spell" | ..., "name": "...", "text": "a short description from the page, or what sort of thing it is if the page says nothing more", "stats": {"damageValue": "3P", "modes": "SA/BF", "attackRatings": "10/10/8/-/-", "ammo": "15(c)", "availability": "2(L)", "cost": "750¥"}}]
 
@@ -120,6 +120,12 @@ export function claudePageReader(opts: ReaderOptions = {}): PageReader {
     }
     return reply;
   };
+}
+
+/** The pages still to read: those chosen that an earlier run has not read, unless `redo` asks for them all again. */
+export function pagesLeft(chosen: readonly number[], done: readonly number[], redo: boolean): number[] {
+  const had = new Set(redo ? [] : done);
+  return chosen.filter((n) => !had.has(n));
 }
 
 export interface SeedTotals {
