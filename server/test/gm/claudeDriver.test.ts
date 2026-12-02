@@ -459,6 +459,7 @@ describe("a GM that cannot see its tools", () => {
     expect(retry?.stdin).toContain("GM: Rain falls.");
     expect(retry?.stdin).toContain("Kira: I lift the commlink.");
     expect(retry?.stdin).toContain("You had already begun this turn, and the table heard:\nKira reaches for the commlink.");
+    expect(retry?.stdin).toContain('A tool is called by its full name. Your last attempt called "request_roll", which does not exist; the tool is mcp__gm__request_roll.');
     const said = t.session.snapshot().transcript.filter((e) => e.kind === "gm").map((e) => (e as { text: string }).text);
     expect(said.join(" ")).not.toContain("not responding");
     expect(t.session.snapshot().pendingRolls).toHaveLength(1);

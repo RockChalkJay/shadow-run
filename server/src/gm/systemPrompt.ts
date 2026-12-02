@@ -1,6 +1,10 @@
 import type { CharacterSheet } from "@shadow-run/shared";
 import { describeCharacter } from "../game/sheetText.js";
 import { defaultEdgeCatalog, type EdgeCatalog } from "../rules/index.js";
+import { GM_MCP_NAME } from "./mcpServer.js";
+
+/** What the CLI puts in front of the name of a tool that comes from the GM's tool server. */
+const TOOL_PREFIX = `mcp__${GM_MCP_NAME}__`;
 
 export const DEFAULT_PREMISE =
   "No premise was given. Improvise a street-level run for this party, opening with a fixer or a Mr. Johnson making an offer that has an obvious complication the characters can see coming.";
@@ -38,6 +42,10 @@ export function buildSystemPrompt({ party, premise, edge = defaultEdgeCatalog }:
   return `You are the Game Master of a Shadowrun, Sixth World (6th Edition) game. It is the 2080s: neon and rain, megacorporations above the law, magic and technology tangled together, and shadowrunners, deniable freelancers, doing the jobs nobody can admit to. Unless the premise says otherwise, the game is set in Seattle.
 
 You run it for a group of friends gathered around one laptop. One of them types for everyone, and each message names the character who spoke.
+
+# Your tools
+
+You act through tools, and the names this prompt gives them are short ones (request_roll, attack, plan_mission, recall and so on). The tool you call has the full name, ${TOOL_PREFIX} in front of the short one: ${TOOL_PREFIX}request_roll, ${TOOL_PREFIX}attack, ${TOOL_PREFIX}plan_mission. Always call a tool by its full name; a call by the short name fails because there is no tool of that name.
 
 # The characters
 
