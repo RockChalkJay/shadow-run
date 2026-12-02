@@ -170,6 +170,14 @@ describe("the GM's system prompt", () => {
     expect(DEFAULT_PREMISE).toContain("Mr. Johnson");
   });
 
+  it("tells the GM that its tools are called by their full names, which the short names in the prompt are not", () => {
+    // In real runs the model called plan_mission by that short name on every opening turn, and the CLI had no tool of that name.
+    expect(prompt).toContain("# Your tools");
+    expect(prompt).toContain("mcp__gm__request_roll, mcp__gm__attack, mcp__gm__plan_mission");
+    expect(prompt).toContain("Always call a tool by its full name; a call by the short name fails");
+    expect(prompt.indexOf("# Your tools")).toBeLessThan(prompt.indexOf("# The characters"));
+  });
+
   it("is the same every time it is built", () => {
     expect(buildSystemPrompt({ party })).toBe(prompt);
   });

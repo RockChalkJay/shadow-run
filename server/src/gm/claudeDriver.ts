@@ -156,7 +156,9 @@ export class ClaudeGmDriver implements GmDriver {
       console.warn(`The GM called "${missing}", which the claude CLI says it does not have. Tools it reported: ${loaded}. Tool servers: ${servers}.`);
       if (!retried && !ctx.signal.aborted) {
         const begun = said.trim() ? `You had already begun this turn, and the table heard:\n${said.trim()}\nCarry on from there without saying it again.` : "";
-        return this.attempt(startOverPrompt((await ctx.brief?.()) ?? "", ctx.recap(), [text, begun].filter(Boolean).join("\n\n")), ctx, undefined, text, true);
+        const name = `mcp__${GM_MCP_NAME}__${missing}`;
+        const hint = `A tool is called by its full name. Your last attempt called "${missing}", which does not exist; the tool is ${name}.`;
+        return this.attempt(startOverPrompt((await ctx.brief?.()) ?? "", ctx.recap(), [hint, text, begun].filter(Boolean).join("\n\n")), ctx, undefined, text, true);
       }
       throw new Error("The GM could not use its tools (the claude CLI did not give them to it), so it could not roll or keep track of anything. Retry; if it keeps happening, restart the server.");
     }
