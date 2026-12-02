@@ -10,6 +10,7 @@
     "check:gm": "tsx scripts/check-gm.ts",
     "lore:index": "tsx scripts/lore-index.ts",
     "lore:eval": "tsx scripts/lore-eval.ts",
+    "reference:seed": "tsx scripts/reference-seed.ts",
     "check:continuity": "tsx scripts/check-continuity.ts",
     "scenario:save": "tsx scripts/save-scenario.ts",
     "character:schema": "tsx scripts/character-schema.ts",
