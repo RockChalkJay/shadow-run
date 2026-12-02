@@ -102,6 +102,15 @@ describe("a passage", () => {
     expect(hit!.text).toMatch(/street\d\d? street\d\d? street\d\d? Knockdown/);
   });
 
+  it("does not let the lead-in push the last word asked about out of a stretch that was packed to the edge", () => {
+    // 'omega' is the last word that fits in the best stretch, and 'alpha' is first: the lead-in must give way rather than lose omega.
+    const middle = Array.from({ length: 143 }, () => "wordy").join(" ");
+    const page = `${filler(30)} alpha ${middle} omega ${filler(100)}`;
+    const text = bestWindow(page, terms("alpha omega"), 900);
+    expect(text).toContain("alpha");
+    expect(text).toContain("omega");
+  });
+
   it("among stretches with the same different words, takes the one that has them most often", () => {
     const page = `${filler(20)} gamma gamma gamma gamma ${filler(150)} gamma ${filler(150)}`;
     expect(bestWindow(page, terms("gamma"))).toContain("gamma gamma gamma gamma");

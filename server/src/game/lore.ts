@@ -115,7 +115,14 @@ export function bestWindow(page: string, wanted: readonly string[], max = LORE_P
   }
   // Begin a few words before the first of them, so what leads into it is there too and the text after a heading word is kept.
   const first = stem.findIndex((t, i) => i >= best && t !== null);
-  best = first === -1 ? best : Math.max(0, first - LEAD_IN_WORDS);
+  if (first !== -1) {
+    // The last of the words asked about that the best stretch holds, which a lead-in must not push out of the passage.
+    let last = best;
+    for (let i = best, size = 0; i < words.length && size + words[i]!.length + 1 <= max; size += words[i]!.length + 1, i++) if (stem[i] !== null) last = i;
+    let lead = LEAD_IN_WORDS;
+    while (lead > 0 && words.slice(Math.max(0, first - lead), last + 1).join(" ").length > max) lead--;
+    best = Math.max(0, first - lead);
+  }
   const text = words.slice(best).join(" ");
   const cut = text.slice(0, max);
   const lastSpace = cut.lastIndexOf(" ");
