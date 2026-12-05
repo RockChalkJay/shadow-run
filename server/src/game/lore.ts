@@ -18,7 +18,9 @@ export interface LorePassage {
 
 /** How much a lookup may hand the GM: this many passages of about this many characters, so a book cannot flood its context. */
 export const LORE_PASSAGES = 3;
-export const LORE_PASSAGE_CHARS = 600;
+export const LORE_PASSAGE_CHARS = 900;
+/** How many words before the first word asked about a passage begins, so what leads into it is there. */
+const LEAD_IN_WORDS = 4;
 
 const STOP = new Set(
   "the and for are but not you your with that this from have has had was were will would can could its their they them what which when where who how does did into out any all one two about than then also only over such upon per via get gets many much some there here very more most other each every".split(" "),
@@ -77,27 +79,50 @@ export function bestWindow(page: string, wanted: readonly string[], max = LORE_P
   const flat = page.replace(/\s+/g, " ").trim();
   if (flat.length <= max) return flat;
   const words = flat.split(" ");
-  const hit = words.map((w) => (terms(w)[0] !== undefined && wanted.includes(terms(w)[0]!) ? 1 : 0));
+  const sought = new Set(wanted);
+  const stem = words.map((w) => {
+    const t = terms(w)[0];
+    return t !== undefined && sought.has(t) ? t : null;
+  });
+  const inside = new Map<string, number>();
   let best = 0;
   let bestScore = -1;
   let end = 0;
   let length = 0;
-  let score = 0;
+  let hits = 0;
+  const add = (i: number, by: 1 | -1) => {
+    const t = stem[i];
+    if (t === null || t === undefined) return;
+    inside.set(t, (inside.get(t) ?? 0) + by);
+    if (inside.get(t) === 0) inside.delete(t);
+    hits += by;
+  };
   for (let start = 0; start < words.length; start++) {
     while (end < words.length && length + words[end]!.length + 1 <= max) {
       length += words[end]!.length + 1;
-      score += hit[end]!;
+      add(end, 1);
       end++;
     }
+    // A stretch with more of the different words wins, then one with more of them in all; of equal stretches, the earlier.
+    const score = inside.size * 1000 + Math.min(hits, 50);
     if (score > bestScore) {
       bestScore = score;
       best = start;
     }
     length -= words[start]!.length + 1;
-    score -= hit[start]!;
+    add(start, -1);
     if (end === start) end++;
   }
-  // Start at the sentence the best stretch is in, when that is close.
+  // Begin a few words before the first of them, so what leads into it is there too and the text after a heading word is kept.
+  const first = stem.findIndex((t, i) => i >= best && t !== null);
+  if (first !== -1) {
+    // The last of the words asked about that the best stretch holds, which a lead-in must not push out of the passage.
+    let last = best;
+    for (let i = best, size = 0; i < words.length && size + words[i]!.length + 1 <= max; size += words[i]!.length + 1, i++) if (stem[i] !== null) last = i;
+    let lead = LEAD_IN_WORDS;
+    while (lead > 0 && words.slice(Math.max(0, first - lead), last + 1).join(" ").length > max) lead--;
+    best = Math.max(0, first - lead);
+  }
   const text = words.slice(best).join(" ");
   const cut = text.slice(0, max);
   const lastSpace = cut.lastIndexOf(" ");

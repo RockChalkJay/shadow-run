@@ -86,7 +86,7 @@ const HAND = ["HAND: keep the tone dry and gritty.", "HAND: never show their fac
 
 async function open(store: CampaignStore) {
   const real = await ClaudeGmDriver.start({ party: demoParty, model, effort, ...(process.env.CLAUDE_BIN && { claudeBin: process.env.CLAUDE_BIN }) });
-  const session = await GameSession.create({ reference: createReference({ loreDir: defaultLoreDir() }), store, party: demoParty, driver: tap(real), emit: () => {} });
+  const session = await GameSession.create({ reference: createReference({ loreDir: defaultLoreDir(), referenceDir: await mkdtemp(join(tmpdir(), "shadow-run-check-reference-")) }), store, party: demoParty, driver: tap(real), emit: () => {} });
   return { session, close: async () => (await session.close(), await real.close()) };
 }
 

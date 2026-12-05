@@ -84,12 +84,47 @@ describe("searching the rulebooks", () => {
 describe("a passage", () => {
   it("is a short page whole, and a long page cut at a word, with an ellipsis where it was cut", () => {
     expect(bestWindow("  A short\n page. ", ["short"])).toBe("A short page.");
-    const long = bestWindow(filler(300), ["street3"]);
+    const page = `${filler(100)} needle ${filler(300)}`;
+    const long = bestWindow(page, terms("needle"));
     expect(long.length).toBeLessThanOrEqual(LORE_PASSAGE_CHARS + 2);
+    expect(long.startsWith("…")).toBe(true);
     expect(long.endsWith("…")).toBe(true);
     const body = long.replace(/^…/, "").replace(/…$/, "");
     expect(body).toMatch(/street\d$/);
-    expect(filler(300)).toContain(body);
+    expect(page).toContain(body);
+  });
+
+  it("keeps what follows a heading word, not only what leads up to it, and a few words before it", () => {
+    // As in the book: "Knockdown" is a heading, and the rule is the text after it. The passage must not end where the word does.
+    const page = `${filler(200)} Knockdown sometimes you want to knock an opponent down. The rule is that damage greater than Body knocks them down. ${filler(200)}`;
+    const [hit] = new LoreIndex([{ book: "Core", pages: [page] }]).search("knockdown");
+    expect(hit!.text).toContain("damage greater than Body knocks them down");
+    expect(hit!.text).toMatch(/street\d\d? street\d\d? street\d\d? Knockdown/);
+  });
+
+  it("does not let the lead-in push the last word asked about out of a stretch that was packed to the edge", () => {
+    // 'omega' is the last word that fits in the best stretch, and 'alpha' is first: the lead-in must give way rather than lose omega.
+    const middle = Array.from({ length: 143 }, () => "wordy").join(" ");
+    const page = `${filler(30)} alpha ${middle} omega ${filler(100)}`;
+    const text = bestWindow(page, terms("alpha omega"), 900);
+    expect(text).toContain("alpha");
+    expect(text).toContain("omega");
+  });
+
+  it("among stretches with the same different words, takes the one that has them most often", () => {
+    const page = `${filler(20)} gamma gamma gamma gamma ${filler(150)} gamma ${filler(150)}`;
+    expect(bestWindow(page, terms("gamma"))).toContain("gamma gamma gamma gamma");
+  });
+
+  it("does not count a word it has slid past as still in the stretch", () => {
+    const page = `${filler(30)} alpha ${filler(160)} beta beta beta ${filler(160)} alpha beta ${filler(40)}`;
+    expect(bestWindow(page, terms("alpha beta"))).toContain("alpha beta");
+  });
+
+  it("prefers a stretch with more of the different words over one that repeats a single word", () => {
+    const page = `${filler(60)} edge edge edge edge edge edge ${filler(120)} burn Not Dead Yet is the one that costs a rank ${filler(60)}`;
+    const text = bestWindow(page, terms("edge burn dead yet"));
+    expect(text).toContain("burn Not Dead Yet");
   });
 });
 

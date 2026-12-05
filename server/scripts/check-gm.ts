@@ -10,7 +10,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CharacterSheet, ServerEvent } from "@shadow-run/shared";
 import { defaultLoreDir, parseEffort } from "../src/config.js";
-import { createReference } from "../src/reference/index.js";
+import { ClaudeWebFinder, createReference } from "../src/reference/index.js";
+import { loadLoreBooks } from "../src/game/lore.js";
+import { Catalog } from "../src/reference/index.js";
+import { referenceScene, type ToolCall } from "./checkReference.js";
 import { demoParty } from "../src/game/demoParty.js";
 import { GameSession } from "../src/game/session.js";
 import { CampaignStore } from "../src/game/store.js";
@@ -26,6 +29,9 @@ const note = (text: string) => console.log(`  ${text}`);
 let cost = 0;
 let usage = "unknown";
 const events: ServerEvent[] = [];
+const toolCalls: ToolCall[] = [];
+/** The table's list for this run, in a folder of its own, so the check never touches the owner's real list. */
+let referenceDir = "";
 
 /** Watches the driver's events for cost and usage without changing anything. */
 const tap = (inner: GmDriver): GmDriver => ({
@@ -35,6 +41,7 @@ const tap = (inner: GmDriver): GmDriver => ({
       onEvent: (event) => {
         if (event.type === "done") cost += event.costUsd;
         if (event.type === "rate_limit") usage = `${Math.round(event.fiveHourUtilization * 100)}%`;
+        if (event.type === "tool_use") toolCalls.push({ name: event.name, input: event.input });
         ctx.onEvent(event);
       },
     }),
@@ -42,8 +49,8 @@ const tap = (inner: GmDriver): GmDriver => ({
 });
 
 async function open(store: CampaignStore, party: CharacterSheet[]) {
-  const real = await ClaudeGmDriver.start({ party, model, effort });
-  const session = await GameSession.create({ reference: createReference({ loreDir: defaultLoreDir() }), store, party, driver: tap(real), emit: (e) => events.push(e) });
+  const real = await ClaudeGmDriver.start({ party, model, effort, ...(process.env.CLAUDE_BIN && { claudeBin: process.env.CLAUDE_BIN }) });
+  const session = await GameSession.create({ reference: createReference({ loreDir: defaultLoreDir(), referenceDir, ...(process.env.SHADOWRUN_CHECK_WEB === "1" && { finder: new ClaudeWebFinder({ ...(process.env.CLAUDE_BIN && { claudeBin: process.env.CLAUDE_BIN }) }) }) }), store, party, driver: tap(real), emit: (e) => events.push(e) });
   return { session, close: async () => (await session.close(), await real.close()) };
 }
 
@@ -89,6 +96,7 @@ async function clearRolls(store: CampaignStore, session: GameSession) {
 async function main() {
   const store = new CampaignStore(await mkdtemp(join(tmpdir(), "shadow-run-check-")));
   await store.saveParty(demoParty);
+  referenceDir = await mkdtemp(join(tmpdir(), "shadow-run-check-reference-"));
   let { session, close } = await open(store, demoParty);
 
   const opening = await turn("the opening scene", store, session, () => session.start());
@@ -219,6 +227,17 @@ async function main() {
   }
 
   await clearRolls(store, session);
+  // The table's reference: a rule from the books, a weapon the GM makes up and has to remember, and (when asked) one from the web.
+  await referenceScene({
+    ask: (label, text) => turn(label, store, session, () => session.say(undefined, text)),
+    toolCalls,
+    entries: () => new Catalog(join(referenceDir, "entries.json")).all(),
+    booksIndexed: (await loadLoreBooks(defaultLoreDir())).length > 0,
+    web: process.env.SHADOWRUN_CHECK_WEB === "1",
+    check,
+    note,
+  });
+  await clearRolls(store, session);
   // A new player joins mid-campaign. The GM's session carries on, and it has to learn about them.
   await close();
   const razor: CharacterSheet = {
@@ -263,6 +282,7 @@ async function main() {
 
   console.log("\n=== checks ===");
   for (const c of checks) console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.name}${c.detail ? ` (${c.detail})` : ""}`);
+  console.log(`\nthe list this run built: ${join(referenceDir, "entries.json")}`);
   console.log(`\nmodel ${model}, effort ${effort}; about $${cost.toFixed(3)} at API prices (not charged on a plan); five-hour window ${usage} used`);
   process.exitCode = checks.every((c) => c.ok) ? 0 : 1;
 }
