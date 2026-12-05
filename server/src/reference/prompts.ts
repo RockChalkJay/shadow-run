@@ -24,7 +24,7 @@ The stats above only show the shape. Name each stat as the table's own column he
 
 Name each stat as the block's own heading, in camelCase. ${RULES}`;
     case "npc":
-      return `${book} and list the non-player characters and creatures on it that have a stat block: grunts, contacts, prime runners, bosses, critters, spirits. Put the stat block in stats, with each attribute, rating and number as the block names it, and the skills and gear in text as one short line:
+      return `${book} and list the non-player characters and creatures on it that have a stat block: grunts, contacts, prime runners, bosses, critters, spirits. Put the stat block in stats, one entry for each number the block gives; where the block abbreviates a heading (B, A, R, S, W, L, I, C, M, DR, CM, ESS), write it out in camelCase (body, agility, reaction, strength, willpower, logic, intuition, charisma, magic, defenseRating, conditionMonitor, essence). Put the skills and gear in text as one short line:
 
 [{"kind": "person", "category": "grunt" | "prime runner" | "boss" | "critter" | "spirit" | ..., "name": "...", "text": "who or what they are, from the page", "stats": {"professionalRating": "3", "body": "4", "agility": "5", "willpower": "3", "initiative": "9+1D6"}}]
 

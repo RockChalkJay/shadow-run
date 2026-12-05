@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { arrayIn, Catalog, PAGE_TYPES, promptFor, claudePageReader, findTablePages, pagesLeft, readPage, seedPages, whyNotOnPage, type PageReader } from "../../src/reference/index.js";
+import { arrayIn, Catalog, findPagesOfType, PAGE_TYPES, promptFor, claudePageReader, findTablePages, pagesLeft, readPage, seedPages, whyNotOnPage, type PageReader } from "../../src/reference/index.js";
 
 const FAKE = fileURLToPath(new URL("../fake-claude-gm.mjs", import.meta.url));
 afterEach(() => vi.unstubAllEnvs());
@@ -189,5 +189,20 @@ describe("the prompts for each sort of page", () => {
     const entry = { kind: "vehicle" as const, name: "Roadmaster", text: "A truck.", stats: { handling: "4/5" } };
     expect(whyNotOnPage(entry, text)).toMatch(/not next to its name/);
     expect(whyNotOnPage(entry, text, "anywhere")).toBeNull();
+  });
+});
+
+describe("finding the pages of each sort", () => {
+  const prices = Array.from({ length: 3 }, (_, i) => `${i + 1},000¥`).join(" ");
+  const npcBlock = "Mafia Soldato\nB\n3\nSkills: Firearms 4\nGear: Armor clothing\n";
+  it("finds vehicle tables by their capital headings and prices, and NPC pages by two blocks with a Skills and a Gear line", () => {
+    const pages = [`HAND SPEED PILOT SENSOR SEAT ${prices}`, `Pilot and Handling and Sensor are explained in prose. ${prices}`, `${npcBlock}${npcBlock}`, npcBlock, "Seattle is a city."];
+    expect(findPagesOfType("vehicle", pages)).toEqual([1]);
+    expect(findPagesOfType("npc", pages)).toEqual([3]);
+  });
+  it("finds no places or runs on its own, and gear as before", () => {
+    expect(findPagesOfType("setting", ["Seattle is a city."])).toEqual([]);
+    expect(findPagesOfType("story", ["Run: Hit the Lab."])).toEqual([]);
+    expect(findPagesOfType("gear", [Array(8).fill("100¥").join(" ")])).toEqual([1]);
   });
 });

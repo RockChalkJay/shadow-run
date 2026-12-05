@@ -33,6 +33,28 @@ export function findTablePages(pages: readonly string[], minPrices = 8): number[
   return found;
 }
 
+const count = (text: string, pattern: RegExp) => (text.match(pattern) ?? []).length;
+
+/**
+ * The pages of a book that look like the given sort of page, by words that only that sort has. Gear is the pages with prices. Vehicles
+ * are those with the vehicle table headings (Hand, Pilot and Sensor, in capitals) and some prices. Non-player characters are those with two or more stat blocks, each of which
+ * has a Skills and a Gear line. Places, factions and runs have no such mark, so none are found; name their pages with --pages.
+ */
+export function findPagesOfType(type: PageType, pages: readonly string[]): number[] {
+  if (type === "gear") return findTablePages(pages);
+  const found: number[] = [];
+  pages.forEach((text, i) => {
+    const hit =
+      type === "vehicle"
+        ? /\bHAND(LING)?\b/.test(text) && /\bPILOT\b/.test(text) && /\bSENSOR\b/.test(text) && count(text, /\d[\d,]*\s?¥/g) >= 3
+        : type === "npc"
+          ? count(text, /^skills:/gim) >= 2 && /\bgear:/i.test(text)
+          : false;
+    if (hit) found.push(i + 1);
+  });
+  return found;
+}
+
 const PLACEHOLDER = /^[—–-]+$/;
 
 /** Why an entry is not taken, or null when the page backs it: its name is on the page, and each of its stats follows the name there. */
