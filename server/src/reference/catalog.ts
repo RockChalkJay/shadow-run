@@ -15,7 +15,11 @@ const statsText = (stats: ReferenceEntry["stats"]) => Object.entries(stats ?? {}
 
 /** An entry as the GM reads it: its name, what it is, how far to trust it, its text and its numbers. */
 export function describeEntry(e: ReferenceEntry): string {
-  const trust = e.confirmed ? "" : "; from the web, not yet confirmed, and may be wrong or for another edition";
+  const trust = e.confirmed
+    ? ""
+    : e.source.kind === "web"
+      ? "; from the web, not yet confirmed, and may be wrong or for another edition"
+      : "; read from a book by the game and not yet confirmed: check it against the book if it matters";
   const stats = statsText(e.stats);
   return `${e.name} (${e.kind}${e.category ? `, ${e.category}` : ""}${trust}): ${e.text}${stats ? ` Stats: ${stats}.` : ""}`;
 }

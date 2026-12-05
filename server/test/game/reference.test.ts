@@ -241,7 +241,7 @@ describe("looking on the web", () => {
     expect(find).toHaveBeenCalledWith("Ares Predator VI", undefined);
     expect(await c.find("Ares Predator VI")).toMatchObject({ source: { kind: "web", ref: "https://example.test/predator" }, confirmed: false, added: "2026-11-30T10:00:00.000Z" });
     expect(reply.text).toContain("not yet confirmed");
-    expect(reply.text).toContain("Entries marked as from the web are not yet confirmed");
+    expect(reply.text).toContain("Entries marked not yet confirmed (from the web, or read from a book without being checked) may be wrong");
     expect(reply.text.indexOf("Ares Predator VI")).toBeLessThan(reply.text.indexOf("[Core"));
     const again = await ref.lookup({ queries: ["Ares Predator VI"], web: true });
     expect(find).toHaveBeenCalledTimes(1);

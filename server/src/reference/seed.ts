@@ -4,7 +4,8 @@ import { NewReferenceEntry } from "@shadow-run/shared";
 import { runGmTurn, type GmTurnOptions } from "../gm/claudeProcess.js";
 import { privateDir } from "../gm/privateDir.js";
 import type { Catalog } from "./catalog.js";
-import { promptFor, STAT_CHECK, type PageType } from "./prompts.js";
+import { terms } from "../game/lore.js";
+import { CONFIRMED, DEFAULT_EDITION, promptFor, STAT_CHECK, TEXT_CHECKED, type PageType } from "./prompts.js";
 
 /** Reads one page of a rulebook, flattened to text, and returns what the reader said about it: a JSON array of entries. */
 export interface PageToRead {
@@ -73,6 +74,17 @@ export function whyNotOnPage(entry: NewReferenceEntry, pageText: string, check: 
   return at.some(follows) ? null : check === "anywhere" ? "a number it gives is not on the page" : "a number it gives is not next to its name on the page";
 }
 
+/**
+ * Why a reader's own words about an entry are not taken, or null when the page backs them: most of the words that carry meaning in the
+ * text are on the page too. It does not prove a sentence is true; it stops a place, a faction or a plot hook the page never mentions.
+ */
+export function whyTextNotOnPage(text: string, pageText: string, minShare = 0.7): string | null {
+  const wanted = [...new Set(terms(text))];
+  if (wanted.length < 3) return null;
+  const onPage = new Set(terms(pageText));
+  return wanted.filter((w) => onPage.has(w)).length / wanted.length >= minShare ? null : "its text says things the page does not";
+}
+
 /** The first JSON array in a reply, which may be in a code fence or among a few words; an empty list when there is none. */
 export function arrayIn(reply: string): unknown[] | null {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(reply)?.[1] ?? reply;
@@ -110,7 +122,8 @@ export async function readPage(read: PageReader, page: PageToRead): Promise<Page
       dropped.push({ name, why: "it is not in the shape of an entry" });
       continue;
     }
-    const why = whyNotOnPage(parsed.data, page.text, STAT_CHECK[page.type ?? "gear"]);
+    const type = page.type ?? "gear";
+    const why = whyNotOnPage(parsed.data, page.text, STAT_CHECK[type]) ?? (TEXT_CHECKED.has(type) ? whyTextNotOnPage(parsed.data.text, page.text) : null);
     if (why) dropped.push({ name, why });
     else entries.push(parsed.data);
   }
@@ -162,12 +175,20 @@ export interface SeedTotals {
   skipped: number;
   dropped: number;
   unreadable: number[];
+  /** Entries a book had that the list already has from a book of another edition, which were left as they were. */
+  otherEdition: string[];
+}
+
+/** The edition a saved book entry was read as: the one in its reference, or the default when it has none. */
+export function editionOf(ref: string | undefined): string {
+  return /\[([^\]]+)\], PDF page/.exec(ref ?? "")?.[1] ?? DEFAULT_EDITION;
 }
 
 /**
- * Reads the given pages of a book into the list. Entries from the rulebook are saved with their page, as confirmed (they are the
- * owner's own book, and each was checked against its page). An entry the list already has is left alone, unless it came from the book
- * and `refresh` is set; whatever the GM or the web put there is never replaced.
+ * Reads the given pages of a book into the list. Entries from the rulebook are saved with their page and edition. Gear rows, whose
+ * numbers were checked against the name, are saved as confirmed; the other sorts are saved as not yet confirmed, since the page text
+ * cannot back them well enough. An entry the list already has is left alone, unless it came from the book (of the same edition) and
+ * `refresh` is set; whatever the GM or the web put there, or a book of another edition, is never replaced, and the latter is reported.
  */
 export async function seedPages(opts: {
   catalog: Catalog;
@@ -175,11 +196,15 @@ export async function seedPages(opts: {
   book: string;
   pages: ReadonlyMap<number, string>;
   type?: PageType;
+  /** The edition of the book; the default edition when not given. */
+  edition?: string;
   refresh?: boolean;
   onPage?: (number: number, result: PageResult, added: number) => void | Promise<void>;
   now?: () => Date;
 }): Promise<SeedTotals> {
-  const totals: SeedTotals = { pages: 0, added: 0, refreshed: 0, skipped: 0, dropped: 0, unreadable: [] };
+  const totals: SeedTotals = { pages: 0, added: 0, refreshed: 0, skipped: 0, dropped: 0, unreadable: [], otherEdition: [] };
+  const edition = opts.edition ?? DEFAULT_EDITION;
+  const tag = opts.edition ? ` [${opts.edition}]` : "";
   for (const [number, text] of opts.pages) {
     totals.pages++;
     const result = await readPage(opts.read, { book: opts.book, number, text, ...(opts.type && { type: opts.type }) });
@@ -188,11 +213,13 @@ export async function seedPages(opts: {
     let added = 0;
     for (const entry of result.entries) {
       const have = await opts.catalog.find(entry.name, entry.kind);
-      if (have && !(opts.refresh && have.source.kind === "book")) {
+      const other = have?.source.kind === "book" && editionOf(have.source.ref) !== edition;
+      if (have && (other || !(opts.refresh && have.source.kind === "book"))) {
         totals.skipped++;
+        if (other) totals.otherEdition.push(`${have.name} (the list has it as ${editionOf(have.source.ref)}, this is ${edition})`);
         continue;
       }
-      await opts.catalog.add(entry, { kind: "book", ref: `${opts.book}, PDF page ${number}` }, true, opts.now?.());
+      await opts.catalog.add(entry, { kind: "book", ref: `${opts.book}${tag}, PDF page ${number}` }, CONFIRMED[opts.type ?? "gear"], opts.now?.());
       if (have) totals.refreshed++;
       else totals.added++;
       added++;
