@@ -181,7 +181,7 @@ export interface SeedTotals {
 
 /** The edition a saved book entry was read as: the one in its reference, or the default when it has none. */
 export function editionOf(ref: string | undefined): string {
-  return /\[([^\]]+)\], PDF page/.exec(ref ?? "")?.[1] ?? DEFAULT_EDITION;
+  return /, edition ([^,]+), PDF page/.exec(ref ?? "")?.[1] ?? DEFAULT_EDITION;
 }
 
 /**
@@ -204,7 +204,7 @@ export async function seedPages(opts: {
 }): Promise<SeedTotals> {
   const totals: SeedTotals = { pages: 0, added: 0, refreshed: 0, skipped: 0, dropped: 0, unreadable: [], otherEdition: [] };
   const edition = opts.edition ?? DEFAULT_EDITION;
-  const tag = opts.edition ? ` [${opts.edition}]` : "";
+  const tag = opts.edition ? `, edition ${opts.edition}` : "";
   for (const [number, text] of opts.pages) {
     totals.pages++;
     const result = await readPage(opts.read, { book: opts.book, number, text, ...(opts.type && { type: opts.type }) });

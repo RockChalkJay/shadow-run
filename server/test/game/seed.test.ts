@@ -277,11 +277,14 @@ describe("editions", () => {
     expect((await plain.find("Ares Predator VI"))!.source.ref).toBe("Core, PDF page 256");
     const named = await setup();
     await seedPages({ catalog: named, read: read(), book: "Core", edition: "5th Edition", pages: new Map([[256, PAGE]]) });
-    expect((await named.find("Ares Predator VI"))!.source.ref).toBe("Core [5th Edition], PDF page 256");
+    expect((await named.find("Ares Predator VI"))!.source.ref).toBe("Core, edition 5th Edition, PDF page 256");
   });
 
   it("reads the edition back from a reference, taking the default when there is none", () => {
-    expect(editionOf("Core [5th Edition], PDF page 256")).toBe("5th Edition");
+    expect(editionOf("Core, edition 5th Edition, PDF page 256")).toBe("5th Edition");
+    // A book whose own name ends in brackets or parentheses is not taken for an edition.
+    expect(editionOf("Shadowrun [Core], PDF page 5")).toBe("6th Edition");
+    expect(editionOf("Companion (Core Character Rulebook), PDF page 5")).toBe("6th Edition");
     expect(editionOf("Core, PDF page 256")).toBe("6th Edition");
     expect(editionOf(undefined)).toBe("6th Edition");
   });
