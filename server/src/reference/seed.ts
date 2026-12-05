@@ -4,9 +4,17 @@ import { NewReferenceEntry } from "@shadow-run/shared";
 import { runGmTurn, type GmTurnOptions } from "../gm/claudeProcess.js";
 import { privateDir } from "../gm/privateDir.js";
 import type { Catalog } from "./catalog.js";
+import { promptFor, STAT_CHECK, type PageType } from "./prompts.js";
 
 /** Reads one page of a rulebook, flattened to text, and returns what the reader said about it: a JSON array of entries. */
-export type PageReader = (page: { book: string; number: number; text: string }) => Promise<string>;
+export interface PageToRead {
+  book: string;
+  number: number;
+  text: string;
+  /** What sort of page it is, which decides what the reader is asked for; gear when not given. */
+  type?: PageType;
+}
+export type PageReader = (page: PageToRead) => Promise<string>;
 
 /** Text as it is compared: lower case, one kind of quote and of dash (a reader may write a hyphen where the book has a dash), one space. */
 const norm = (text: string) => text.toLowerCase().replace(/[‘’`]/g, "'").replace(/[“”]/g, '"').replace(/[—–‑]/g, "-").replace(/\s+/g, " ").trim();
@@ -25,10 +33,32 @@ export function findTablePages(pages: readonly string[], minPrices = 8): number[
   return found;
 }
 
+const count = (text: string, pattern: RegExp) => (text.match(pattern) ?? []).length;
+
+/**
+ * The pages of a book that look like the given sort of page, by words that only that sort has. Gear is the pages with prices. Vehicles
+ * are those with the vehicle table headings (Hand, Pilot and Sensor, in capitals) and some prices. Non-player characters are those with two or more stat blocks, each of which
+ * has a Skills and a Gear line. Places, factions and runs have no such mark, so none are found; name their pages with --pages.
+ */
+export function findPagesOfType(type: PageType, pages: readonly string[]): number[] {
+  if (type === "gear") return findTablePages(pages);
+  const found: number[] = [];
+  pages.forEach((text, i) => {
+    const hit =
+      type === "vehicle"
+        ? /\bHAND(LING)?\b/.test(text) && /\bPILOT\b/.test(text) && /\bSENSOR\b/.test(text) && count(text, /\d[\d,]*\s?¥/g) >= 3
+        : type === "npc"
+          ? count(text, /^skills:/gim) >= 2 && /\bgear:/i.test(text)
+          : false;
+    if (hit) found.push(i + 1);
+  });
+  return found;
+}
+
 const PLACEHOLDER = /^[—–-]+$/;
 
 /** Why an entry is not taken, or null when the page backs it: its name is on the page, and each of its stats follows the name there. */
-export function whyNotOnPage(entry: NewReferenceEntry, pageText: string): string | null {
+export function whyNotOnPage(entry: NewReferenceEntry, pageText: string, check: "beside" | "anywhere" = "beside"): string | null {
   const page = norm(pageText);
   const name = norm(entry.name);
   const at: number[] = [];
@@ -36,10 +66,11 @@ export function whyNotOnPage(entry: NewReferenceEntry, pageText: string): string
   if (at.length === 0) return "its name is not on the page";
   const wanted = Object.values(entry.stats ?? {}).map((v) => norm(String(v))).filter((v) => v !== "" && !PLACEHOLDER.test(v));
   const follows = (from: number) => {
+    if (check === "anywhere") return wanted.every((v) => page.includes(v));
     const after = page.slice(from, from + name.length + 260);
     return wanted.every((v) => after.includes(v));
   };
-  return at.some(follows) ? null : "a number it gives is not next to its name on the page";
+  return at.some(follows) ? null : check === "anywhere" ? "a number it gives is not on the page" : "a number it gives is not next to its name on the page";
 }
 
 /** The first JSON array in a reply, which may be in a code fence or among a few words; an empty list when there is none. */
@@ -66,7 +97,7 @@ export interface PageResult {
 }
 
 /** Reads one page and keeps only the entries that are in the right shape and that the page itself backs. */
-export async function readPage(read: PageReader, page: { book: string; number: number; text: string }): Promise<PageResult> {
+export async function readPage(read: PageReader, page: PageToRead): Promise<PageResult> {
   let list: unknown[] | null = null;
   for (let attempt = 0; attempt < 2 && list === null; attempt++) list = arrayIn(await read(page));
   if (list === null) return { entries: [], dropped: [], unreadable: true };
@@ -79,18 +110,12 @@ export async function readPage(read: PageReader, page: { book: string; number: n
       dropped.push({ name, why: "it is not in the shape of an entry" });
       continue;
     }
-    const why = whyNotOnPage(parsed.data, page.text);
+    const why = whyNotOnPage(parsed.data, page.text, STAT_CHECK[page.type ?? "gear"]);
     if (why) dropped.push({ name, why });
     else entries.push(parsed.data);
   }
   return { entries, dropped, unreadable: false };
 }
-
-const SYSTEM_PROMPT = `You read one page of a Shadowrun 6th Edition rulebook, flattened to plain text, and list the things on it that have stats in a table or a stat block: weapons, armor, gear and accessories, cyberware, bioware, programs, vehicles, drones, spells, adept powers. Reply with ONLY a JSON array, one object for each, and nothing else. Keep the text field to the sort of thing it is ("A heavy pistol.", "Light armor.") and add nothing the page does not say:
-
-[{"kind": "item" | "spell" | "vehicle" | "other", "category": "weapon" | "armor" | "cyberware" | "drone" | "spell" | ..., "name": "...", "text": "a short description from the page, or what sort of thing it is if the page says nothing more", "stats": {"damageValue": "3P", "modes": "SA/BF", "attackRatings": "10/10/8/-/-", "ammo": "15(c)", "availability": "2(L)", "cost": "750¥"}}]
-
-Use only what the page says, and copy every number exactly as written. Name the stats as the table's column headings, in camelCase. A row you cannot read with confidence is left out, not guessed. Reply [] when the page has no such things.`;
 
 export interface ReaderOptions {
   model?: string;
@@ -98,6 +123,8 @@ export interface ReaderOptions {
   claudeBin?: string;
   workDir?: string;
   timeoutMs?: number;
+  /** The edition named in the prompt; "6th Edition" when not given. */
+  edition?: string;
 }
 
 /** A page reader that asks the `claude` CLI, on the owner's own login, with no tools at all: it only reads the text it is given. */
@@ -108,7 +135,7 @@ export function claudePageReader(opts: ReaderOptions = {}): PageReader {
     for await (const event of runGmTurn({
       prompt: `${page.book}, PDF page ${page.number}:\n\n${page.text}`,
       cwd,
-      systemPrompt: SYSTEM_PROMPT,
+      systemPrompt: promptFor(page.type ?? "gear", opts.edition),
       model: opts.model ?? "sonnet",
       effort: opts.effort ?? "low",
       tools: [],
@@ -147,6 +174,7 @@ export async function seedPages(opts: {
   read: PageReader;
   book: string;
   pages: ReadonlyMap<number, string>;
+  type?: PageType;
   refresh?: boolean;
   onPage?: (number: number, result: PageResult, added: number) => void | Promise<void>;
   now?: () => Date;
@@ -154,7 +182,7 @@ export async function seedPages(opts: {
   const totals: SeedTotals = { pages: 0, added: 0, refreshed: 0, skipped: 0, dropped: 0, unreadable: [] };
   for (const [number, text] of opts.pages) {
     totals.pages++;
-    const result = await readPage(opts.read, { book: opts.book, number, text });
+    const result = await readPage(opts.read, { book: opts.book, number, text, ...(opts.type && { type: opts.type }) });
     if (result.unreadable) totals.unreadable.push(number);
     totals.dropped += result.dropped.length;
     let added = 0;

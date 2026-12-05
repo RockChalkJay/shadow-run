@@ -1,5 +1,7 @@
 // Fills the table's list (reference/entries.json) from the tables in your rulebooks: weapons, armor, gear, cyberware and the like (pages with prices).
-// Spells and vehicles are not chosen by default, since their text cannot tie a number to its name; name their pages with --pages to try them.
+// --type says what sort of page to read: gear (the default), vehicle, npc, setting or story. Each has its own prompt. Gear, vehicle and npc
+// pages are found by their marks; places, factions and runs have none, so name their pages with --pages. Spells are not chosen by default,
+// since their text cannot tie a number to its name; name their pages with --pages to try them.
 // A model reads each table page once and lists what is on it; the game keeps only what the page itself backs (the name is on the
 // page, and each number is next to it), saves each entry with its page, and never replaces what the GM or the web put in the list.
 // It spends your Claude plan's usage, one call for each page, so it only shows what it would read until you say --run.
@@ -9,6 +11,8 @@
 //   npm run reference:seed -- --run --pages 254-256,262    read only these pages (of every book, or of --book)
 //   npm run reference:seed -- --run --refresh       read the pages again, replacing entries that came from a rulebook
 //   npm run reference:seed -- --run --again         read pages that an earlier run already read
+//   npm run reference:seed -- --run --type vehicle        read the pages that hold vehicle and drone tables
+//   npm run reference:seed -- --run --type npc --pages 208-210    read NPC stat blocks on these pages
 //   --book "6e 2019"      only the book whose name has these words      --model haiku     a cheaper reader
 //
 // Run `npm run lore:index` first: it reads the books' text from there.
@@ -18,13 +22,15 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { defaultLoreDir } from "../src/config.js";
 import { loadLoreBooks } from "../src/game/lore.js";
-import { Catalog, claudePageReader, defaultReferenceDir, findTablePages, pagesLeft, seedPages } from "../src/reference/index.js";
+import { Catalog, claudePageReader, defaultReferenceDir, findPagesOfType, pagesLeft, PAGE_TYPES, seedPages, type PageType } from "../src/reference/index.js";
 
 const { values } = parseArgs({
   options: {
     run: { type: "boolean", default: false },
     pages: { type: "string" },
     book: { type: "string" },
+    type: { type: "string", default: "gear" },
+    edition: { type: "string" },
     refresh: { type: "boolean", default: false },
     again: { type: "boolean", default: false },
     model: { type: "string", default: process.env.SHADOWRUN_REFERENCE_SEED_MODEL ?? "sonnet" },
@@ -41,6 +47,9 @@ function pageList(spec: string): number[] {
 }
 
 async function main() {
+  if (!PAGE_TYPES.includes(values.type as PageType)) throw new Error(`--type is one of ${PAGE_TYPES.join(", ")}, not "${values.type}"`);
+  const type = values.type as PageType;
+  if (!values.pages && (type === "setting" || type === "story")) throw new Error(`Pages of type ${type} have no mark to find them by; name them with --pages.`);
   const books = (await loadLoreBooks(defaultLoreDir())).filter((b) => !values.book || b.book.toLowerCase().includes(values.book.toLowerCase()));
   if (books.length === 0) {
     console.error("No books are indexed (or none match --book). Run npm run lore:index first.");
@@ -56,10 +65,12 @@ async function main() {
     await rename(`${progressFile}.tmp`, progressFile);
   };
 
+  // Gear keeps its old key, so earlier runs still count; another type is read separately, since a page may hold both.
+  const progressKey = (book: string) => (type === "gear" ? book : `${book} [${type}]`);
   const plan = books.map((b) => {
-    const wanted = values.pages ? pageList(values.pages).filter((n) => n <= b.pages.length) : findTablePages(b.pages);
+    const wanted = values.pages ? pageList(values.pages).filter((n) => n <= b.pages.length) : findPagesOfType(type, b.pages);
     // A refresh reads its pages again: pages an earlier run read would otherwise be skipped before the reader was asked.
-    const todo = pagesLeft(wanted, progress[b.book] ?? [], values.again || values.refresh);
+    const todo = pagesLeft(wanted, progress[progressKey(b.book)] ?? [], values.again || values.refresh);
     return { book: b, wanted, todo, chars: todo.reduce((sum, n) => sum + (b.pages[n - 1]?.length ?? 0), 0) };
   });
   for (const p of plan) console.log(`${p.book.book}: ${p.todo.length} page(s) to read of ${p.wanted.length} chosen (${Math.round(p.chars / 1000)}k characters): ${p.todo.join(", ") || "none"}`);
@@ -69,7 +80,7 @@ async function main() {
     return;
   }
 
-  const read = claudePageReader({ model: values.model, ...(process.env.CLAUDE_BIN && { claudeBin: process.env.CLAUDE_BIN }) });
+  const read = claudePageReader({ model: values.model, ...(values.edition && { edition: values.edition }), ...(process.env.CLAUDE_BIN && { claudeBin: process.env.CLAUDE_BIN }) });
   let all = { added: 0, refreshed: 0, skipped: 0, dropped: 0 };
   const unreadable: string[] = [];
   for (const p of plan) {
@@ -78,13 +89,14 @@ async function main() {
       catalog,
       read,
       book: p.book.book,
+      type,
       pages,
       refresh: values.refresh,
       onPage: async (number, result, added) => {
         console.log(`  PDF page ${number}: ${result.unreadable ? "could not read the reply" : `${added} saved, ${result.entries.length - added} already there, ${result.dropped.length} left out`}`);
         for (const d of result.dropped) console.log(`      left out ${d.name}: ${d.why}`);
         if (!result.unreadable) {
-          progress[p.book.book] = [...new Set([...(progress[p.book.book] ?? []), number])];
+          progress[progressKey(p.book.book)] = [...new Set([...(progress[progressKey(p.book.book)] ?? []), number])];
           await save();
         }
       },
