@@ -222,8 +222,11 @@ describe("whether a page backs the words of an entry", () => {
     expect(whyTextNotOnPage("Seattle Seattle Seattle Seattle megacorporation smugglers", page)).toBe("its text says things the page does not");
   });
 
-  it("lets a text of fewer than three meaning words through, and uses the share it is given", () => {
-    expect(whyTextNotOnPage("A faction.", page)).toBeNull();
+  it("wants every word of a text of fewer than three meaning words on the page, and uses the share it is given", () => {
+    expect(whyTextNotOnPage("A faction.", page)).toBe("its text says things the page does not");
+    expect(whyTextNotOnPage("Seattle megacorporation.", page)).toBeNull();
+    expect(whyTextNotOnPage("Fixer in Seattle.", page)).toBe("its text says things the page does not");
+    expect(whyTextNotOnPage("A of the.", page)).toBeNull();
     expect(whyTextNotOnPage("Seattle megacorporation smugglers docks", page, 0.4)).toBeNull();
     expect(whyTextNotOnPage("Seattle megacorporation smugglers docks", page, 0.9)).toBe("its text says things the page does not");
   });
@@ -256,11 +259,30 @@ describe("what each sort of page is trusted with", () => {
     }
   });
 
+  it("does not refresh an entry the owner has confirmed, of a sort that is saved as not yet confirmed", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "sr-seed-"));
+    const catalog = new Catalog(join(dir, "entries.json"));
+    const place = { kind: "place", name: "Seattle", text: "A city in the Pacific Northwest." };
+    const text = "Seattle is a city in the Pacific Northwest.";
+    const seed = (refresh: boolean, body: string) => seedPages({ catalog, read: reader(JSON.stringify([{ ...place, text: body }])), book: "Core", type: "setting", refresh, pages: new Map([[1, text]]) });
+    await seed(false, place.text);
+    expect((await catalog.find("Seattle"))!.confirmed).toBe(false);
+    await catalog.add({ ...place, text: "Checked by the owner." } as never, { kind: "book", ref: "Core, PDF page 1" }, true);
+    expect(await seed(true, place.text)).toMatchObject({ refreshed: 0, skipped: 1 });
+    expect(await catalog.find("Seattle")).toMatchObject({ text: "Checked by the owner.", confirmed: true });
+    await catalog.add({ ...place, text: "Not yet read." } as never, { kind: "book", ref: "Core, PDF page 1" }, false);
+    expect(await seed(true, place.text)).toMatchObject({ refreshed: 1 });
+    expect((await catalog.find("Seattle"))!.text).toBe(place.text);
+  });
+
   it("tells the GM, in its own words, that an entry read from a book and not confirmed is not from the web", () => {
     const e = { id: "i", ...predator, source: { kind: "book" as const, ref: "Core, PDF page 256" }, confirmed: false, added: "t" } as never;
     expect(describeEntry(e)).toContain("read from a book by the game and not yet confirmed: check it against the book if it matters");
     expect(describeEntry(e)).not.toContain("from the web");
     expect(describeEntry({ ...(e as object), source: { kind: "web" }, confirmed: false } as never)).toContain("from the web, not yet confirmed, and may be wrong or for another edition");
+    const gm = describeEntry({ ...(e as object), source: { kind: "gm" }, confirmed: false } as never);
+    expect(gm).toContain("; not yet confirmed)");
+    expect(gm).not.toContain("book");
   });
 });
 
@@ -285,18 +307,32 @@ describe("editions", () => {
     // A book whose own name ends in brackets or parentheses is not taken for an edition.
     expect(editionOf("Shadowrun [Core], PDF page 5")).toBe("6th Edition");
     expect(editionOf("Companion (Core Character Rulebook), PDF page 5")).toBe("6th Edition");
+    expect(editionOf("Core, edition Anniversary, 20th, PDF page 256")).toBe("Anniversary, 20th");
     expect(editionOf("Core, PDF page 256")).toBe("6th Edition");
     expect(editionOf(undefined)).toBe("6th Edition");
   });
 
-  it("keeps an entry from a book of another edition as it is, and reports it, even on a refresh", async () => {
+  it("keeps an entry from a book of another edition as it is, and reports it when a refresh would have replaced it", async () => {
     const catalog = await setup();
     await seedPages({ catalog, read: read(), book: "Core", pages: new Map([[256, PAGE]]) });
-    for (const refresh of [false, true]) {
-      const totals = await seedPages({ catalog, read: reader(JSON.stringify([{ ...predator, text: "Fifth." }])), book: "Core5", edition: "5th Edition", refresh, pages: new Map([[256, PAGE]]) });
-      expect(totals).toMatchObject({ added: 0, refreshed: 0, skipped: 1, otherEdition: ["Ares Predator VI (the list has it as 6th Edition, this is 5th Edition)"] });
-    }
+    const fifth = (refresh: boolean) => seedPages({ catalog, read: reader(JSON.stringify([{ ...predator, text: "Fifth." }])), book: "Core5", edition: "5th Edition", refresh, pages: new Map([[256, PAGE]]) });
+    expect(await fifth(false)).toMatchObject({ added: 0, refreshed: 0, skipped: 1, otherEdition: [] });
+    expect(await fifth(true)).toMatchObject({ added: 0, refreshed: 0, skipped: 1, otherEdition: ["Ares Predator VI (the list has it as 6th Edition, this is 5th Edition)"] });
     expect((await catalog.find("Ares Predator VI"))).toMatchObject({ text: "A heavy pistol.", source: { ref: "Core, PDF page 256" } });
+  });
+
+  it("takes editions that differ only in capitals or spacing as the same", async () => {
+    const catalog = await setup();
+    await seedPages({ catalog, read: read(), book: "Core", edition: "6th edition", pages: new Map([[256, PAGE]]) });
+    const totals = await seedPages({ catalog, read: reader(JSON.stringify([{ ...predator, text: "Again." }])), book: "Core", refresh: true, pages: new Map([[256, PAGE]]) });
+    expect(totals).toMatchObject({ refreshed: 1, otherEdition: [] });
+  });
+
+  it("refuses an edition too long for a reference before reading anything, so the list stays readable", async () => {
+    const catalog = await setup();
+    const r = read();
+    await expect(seedPages({ catalog, read: r, book: "Core", edition: "x".repeat(300), pages: new Map([[256, PAGE]]) })).rejects.toThrow(/too long/);
+    expect(r.calls).toBe(0);
   });
 
   it("still refreshes an entry from a book of the same edition, named or not, and reports nothing", async () => {

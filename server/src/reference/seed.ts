@@ -1,6 +1,6 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NewReferenceEntry } from "@shadow-run/shared";
+import { NewReferenceEntry, ReferenceSource } from "@shadow-run/shared";
 import { runGmTurn, type GmTurnOptions } from "../gm/claudeProcess.js";
 import { privateDir } from "../gm/privateDir.js";
 import type { Catalog } from "./catalog.js";
@@ -80,9 +80,11 @@ export function whyNotOnPage(entry: NewReferenceEntry, pageText: string, check: 
  */
 export function whyTextNotOnPage(text: string, pageText: string, minShare = 0.7): string | null {
   const wanted = [...new Set(terms(text))];
-  if (wanted.length < 3) return null;
+  if (wanted.length === 0) return null;
   const onPage = new Set(terms(pageText));
-  return wanted.filter((w) => onPage.has(w)).length / wanted.length >= minShare ? null : "its text says things the page does not";
+  // A text too short for a share has to be wholly on the page.
+  const share = wanted.length < 3 ? 1 : minShare;
+  return wanted.filter((w) => onPage.has(w)).length / wanted.length >= share ? null : "its text says things the page does not";
 }
 
 /** The first JSON array in a reply, which may be in a code fence or among a few words; an empty list when there is none. */
@@ -181,8 +183,10 @@ export interface SeedTotals {
 
 /** The edition a saved book entry was read as: the one in its reference, or the default when it has none. */
 export function editionOf(ref: string | undefined): string {
-  return /, edition ([^,]+), PDF page/.exec(ref ?? "")?.[1] ?? DEFAULT_EDITION;
+  return /, edition (.+), PDF page \d+$/.exec(ref ?? "")?.[1] ?? DEFAULT_EDITION;
 }
+
+const sameEdition = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * Reads the given pages of a book into the list. Entries from the rulebook are saved with their page and edition. Gear rows, whose
@@ -203,8 +207,13 @@ export async function seedPages(opts: {
   now?: () => Date;
 }): Promise<SeedTotals> {
   const totals: SeedTotals = { pages: 0, added: 0, refreshed: 0, skipped: 0, dropped: 0, unreadable: [], otherEdition: [] };
+  const type = opts.type ?? "gear";
   const edition = opts.edition ?? DEFAULT_EDITION;
   const tag = opts.edition ? `, edition ${opts.edition}` : "";
+  // A reference too long for the list's schema would make the whole file unreadable, so it is refused before anything is read.
+  const longest = Math.max(0, ...opts.pages.keys());
+  const fits = ReferenceSource.safeParse({ kind: "book", ref: `${opts.book}${tag}, PDF page ${longest}` });
+  if (!fits.success) throw new Error(`The book name and edition ("${opts.book}${tag}") are too long for a reference; shorten --edition or --book.`);
   for (const [number, text] of opts.pages) {
     totals.pages++;
     const result = await readPage(opts.read, { book: opts.book, number, text, ...(opts.type && { type: opts.type }) });
@@ -213,13 +222,15 @@ export async function seedPages(opts: {
     let added = 0;
     for (const entry of result.entries) {
       const have = await opts.catalog.find(entry.name, entry.kind);
-      const other = have?.source.kind === "book" && editionOf(have.source.ref) !== edition;
-      if (have && (other || !(opts.refresh && have.source.kind === "book"))) {
+      const other = have?.source.kind === "book" && !sameEdition(editionOf(have.source.ref), edition);
+      // A type saved as unconfirmed is confirmed by the owner's own reading, which a refresh must not undo.
+      const checked = have?.confirmed === true && !CONFIRMED[type];
+      if (have && (other || checked || !(opts.refresh && have.source.kind === "book"))) {
         totals.skipped++;
-        if (other) totals.otherEdition.push(`${have.name} (the list has it as ${editionOf(have.source.ref)}, this is ${edition})`);
+        if (other && opts.refresh) totals.otherEdition.push(`${have.name} (the list has it as ${editionOf(have.source.ref)}, this is ${edition})`);
         continue;
       }
-      await opts.catalog.add(entry, { kind: "book", ref: `${opts.book}${tag}, PDF page ${number}` }, CONFIRMED[opts.type ?? "gear"], opts.now?.());
+      await opts.catalog.add(entry, { kind: "book", ref: `${opts.book}${tag}, PDF page ${number}` }, CONFIRMED[type], opts.now?.());
       if (have) totals.refreshed++;
       else totals.added++;
       added++;

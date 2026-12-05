@@ -118,7 +118,7 @@ async function main() {
   console.log(`\nSaved ${all.added} new entries (${all.refreshed} refreshed, ${all.skipped} already there), left out ${all.dropped} the page did not back, in ${join(dir, "entries.json")}.`);
   if (unreadable.length > 0) console.log(`Could not read the reply for: ${unreadable.join(", ")}. Run again to try them once more.`);
   if (otherEdition.length > 0) console.log(`Kept as they were, from another edition (not replaced):\n  ${otherEdition.join("\n  ")}`);
-  if (type !== "gear") console.log(`Entries of type ${type} are saved as not yet confirmed: the page text cannot back them well enough. Read them, and set "confirmed": true in the list when they are right.`);
+  if (type !== "gear" && all.added + all.refreshed > 0) console.log(`Entries of type ${type} are saved as not yet confirmed: the page text cannot back them well enough. Read them, and set "confirmed": true in the list when they are right.`);
   console.log("Spot-check a few entries against the book: each has its page in `source.ref`.");
 }
 

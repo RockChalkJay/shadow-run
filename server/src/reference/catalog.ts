@@ -19,7 +19,9 @@ export function describeEntry(e: ReferenceEntry): string {
     ? ""
     : e.source.kind === "web"
       ? "; from the web, not yet confirmed, and may be wrong or for another edition"
-      : "; read from a book by the game and not yet confirmed: check it against the book if it matters";
+      : e.source.kind === "book"
+        ? "; read from a book by the game and not yet confirmed: check it against the book if it matters"
+        : "; not yet confirmed";
   const stats = statsText(e.stats);
   return `${e.name} (${e.kind}${e.category ? `, ${e.category}` : ""}${trust}): ${e.text}${stats ? ` Stats: ${stats}.` : ""}`;
 }
