@@ -24,18 +24,26 @@ import { defaultLoreDir } from "../src/config.js";
 import { loadLoreBooks } from "../src/game/lore.js";
 import { Catalog, claudePageReader, defaultReferenceDir, findPagesOfType, pagesLeft, PAGE_TYPES, seedPages, type PageType } from "../src/reference/index.js";
 
-const { values } = parseArgs({
-  options: {
-    run: { type: "boolean", default: false },
-    pages: { type: "string" },
-    book: { type: "string" },
-    type: { type: "string", default: "gear" },
-    edition: { type: "string" },
-    refresh: { type: "boolean", default: false },
-    again: { type: "boolean", default: false },
-    model: { type: "string", default: process.env.SHADOWRUN_REFERENCE_SEED_MODEL ?? "sonnet" },
-  },
-});
+const OPTIONS = {
+  run: { type: "boolean", default: false },
+  pages: { type: "string" },
+  book: { type: "string" },
+  type: { type: "string", default: "gear" },
+  edition: { type: "string" },
+  refresh: { type: "boolean", default: false },
+  again: { type: "boolean", default: false },
+  model: { type: "string", default: process.env.SHADOWRUN_REFERENCE_SEED_MODEL ?? "sonnet" },
+} as const;
+
+const { values } = (() => {
+  try {
+    return parseArgs({ options: OPTIONS });
+  } catch (err) {
+    // A mistyped option (--ru for --run) is a mistake to name, not a stack trace.
+    console.error(`${err instanceof Error ? err.message.split("\n")[0] : err}\nThe options are: ${Object.keys(OPTIONS).map((o) => `--${o}`).join(", ")}. Run with none to see what would be read.`);
+    process.exit(1);
+  }
+})();
 
 /** "254-256,262" as page numbers. */
 function pageList(spec: string): number[] {
@@ -82,6 +90,7 @@ async function main() {
 
   const read = claudePageReader({ model: values.model, ...(values.edition && { edition: values.edition }), ...(process.env.CLAUDE_BIN && { claudeBin: process.env.CLAUDE_BIN }) });
   let all = { added: 0, refreshed: 0, skipped: 0, dropped: 0 };
+  const otherEdition: string[] = [];
   const unreadable: string[] = [];
   for (const p of plan) {
     const pages = new Map(p.todo.map((n) => [n, p.book.pages[n - 1] ?? ""] as const));
@@ -90,6 +99,7 @@ async function main() {
       read,
       book: p.book.book,
       type,
+      ...(values.edition && { edition: values.edition }),
       pages,
       refresh: values.refresh,
       onPage: async (number, result, added) => {
@@ -103,9 +113,12 @@ async function main() {
     });
     all = { added: all.added + totals.added, refreshed: all.refreshed + totals.refreshed, skipped: all.skipped + totals.skipped, dropped: all.dropped + totals.dropped };
     unreadable.push(...totals.unreadable.map((n) => `${p.book.book} p. ${n}`));
+    otherEdition.push(...totals.otherEdition);
   }
   console.log(`\nSaved ${all.added} new entries (${all.refreshed} refreshed, ${all.skipped} already there), left out ${all.dropped} the page did not back, in ${join(dir, "entries.json")}.`);
   if (unreadable.length > 0) console.log(`Could not read the reply for: ${unreadable.join(", ")}. Run again to try them once more.`);
+  if (otherEdition.length > 0) console.log(`Kept as they were, from another edition (not replaced):\n  ${otherEdition.join("\n  ")}`);
+  if (type !== "gear" && all.added + all.refreshed > 0) console.log(`Entries of type ${type} are saved as not yet confirmed: the page text cannot back them well enough. Read them, and set "confirmed": true in the list when they are right.`);
   console.log("Spot-check a few entries against the book: each has its page in `source.ref`.");
 }
 

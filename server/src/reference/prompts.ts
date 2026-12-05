@@ -5,10 +5,19 @@ export type PageType = (typeof PAGE_TYPES)[number];
 /** How a type's stats are checked against its page: next to the name (table rows), or anywhere on the page (blocks whose text comes out apart). */
 export const STAT_CHECK: Record<PageType, "beside" | "anywhere"> = { gear: "beside", vehicle: "anywhere", npc: "beside", setting: "beside", story: "beside" };
 
+/** Whether an entry read from this sort of page is saved as confirmed. Gear rows are checked name to numbers; the others are not checked well enough. */
+export const CONFIRMED: Record<PageType, boolean> = { gear: true, vehicle: false, npc: false, setting: false, story: false };
+
+/** The sorts whose text is the reader's own account (who they are, what a place is, what a run is), so it is checked against the page. */
+export const TEXT_CHECKED: ReadonlySet<PageType> = new Set<PageType>(["npc", "setting", "story"]);
+
+/** The edition a book is taken to be when none is named. */
+export const DEFAULT_EDITION = "6th Edition";
+
 const RULES = `Use only what the page says, and copy every number exactly as written. A thing you cannot read with confidence is left out, not guessed. Reply [] when the page has none. Reply with ONLY a JSON array, one object for each, and nothing else.`;
 
 /** Edition is a parameter: its name goes into the prompt and the stat examples are told to follow the page's own headings. */
-export function promptFor(type: PageType, edition = "6th Edition"): string {
+export function promptFor(type: PageType, edition = DEFAULT_EDITION): string {
   const book = `You read one page of a Shadowrun ${edition} book, flattened to plain text,`;
   switch (type) {
     case "gear":
