@@ -6,6 +6,7 @@ import { Reference, type ReferenceFinder } from "./reference.js";
 
 export * from "./books.js";
 export * from "./catalog.js";
+export * from "./prompts.js";
 export * from "./reference.js";
 export * from "./seed.js";
 export * from "./types.js";

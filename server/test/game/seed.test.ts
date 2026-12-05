@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { arrayIn, Catalog, claudePageReader, findTablePages, pagesLeft, readPage, seedPages, whyNotOnPage, type PageReader } from "../../src/reference/index.js";
+import { arrayIn, Catalog, PAGE_TYPES, promptFor, claudePageReader, findTablePages, pagesLeft, readPage, seedPages, whyNotOnPage, type PageReader } from "../../src/reference/index.js";
 
 const FAKE = fileURLToPath(new URL("../fake-claude-gm.mjs", import.meta.url));
 afterEach(() => vi.unstubAllEnvs());
@@ -173,5 +173,21 @@ describe("the page reader", () => {
   it("fails when the process does", async () => {
     const dir = await mkdtemp(join(tmpdir(), "sr-seed-cli-"));
     await expect(claudePageReader({ claudeBin: join(dir, "none"), workDir: join(dir, "w") })({ book: "Core", number: 1, text: "x" })).rejects.toThrow(/Could not start claude/);
+  });
+});
+
+describe("the prompts for each sort of page", () => {
+  it("names the edition, and keeps vehicles and drones to the vehicle prompt", () => {
+    expect(promptFor("gear", "5th Edition")).toContain("Shadowrun 5th Edition");
+    expect(promptFor("gear")).toContain("Vehicles and drones are not yours");
+    expect(promptFor("vehicle")).toContain('"kind": "vehicle"');
+    expect(promptFor("vehicle")).toContain("Pilot or Handling");
+    for (const t of PAGE_TYPES) expect(promptFor(t)).toContain("Reply []");
+  });
+  it("checks a vehicle's numbers anywhere on the page, but a table row's beside its name", () => {
+    const text = "Handling 4/5 Speed 3\nRoadmaster Body 12 Pilot 1";
+    const entry = { kind: "vehicle" as const, name: "Roadmaster", text: "A truck.", stats: { handling: "4/5" } };
+    expect(whyNotOnPage(entry, text)).toMatch(/not next to its name/);
+    expect(whyNotOnPage(entry, text, "anywhere")).toBeNull();
   });
 });
