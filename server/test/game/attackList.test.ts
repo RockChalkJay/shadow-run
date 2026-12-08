@@ -65,6 +65,10 @@ describe("finding a weapon in the list", () => {
     expect(await reference.weapon("Fireball")).toBeNull();
     expect(await reference.weapon("")).toBeNull();
   });
+  it("does not take an item with no Damage Value for a weapon by part of its name", async () => {
+    const { reference } = await setup([entry({ id: "item-holster", name: "Predator holster", stats: { cost: "50¥" } }), entry()]);
+    expect(await reference.weapon("Predator")).toMatchObject({ entry: { name: "Ares Predator VI" } });
+  });
   it("says what is wrong when the entry gives no usable damage, and finds nothing when the list cannot be read", async () => {
     const bad = await setup([entry({ stats: { damageValue: "(STR)P" } })]);
     expect(await bad.reference.weapon("Ares Predator VI")).toHaveProperty("problem");

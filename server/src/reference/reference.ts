@@ -115,7 +115,8 @@ export class Reference {
         (id !== undefined ? all.find((e) => e.id === id) : undefined) ??
         all.find((e) => e.name.toLowerCase() === name.toLowerCase()) ??
         (() => {
-          const near = all.filter((e) => wanted.length > 0 && wanted.every((w) => words(e).includes(w)));
+          // Only an entry with a usable Damage Value can be taken for a weapon by part of its name.
+          const near = all.filter((e) => wanted.length > 0 && wanted.every((w) => words(e).includes(w)) && !("problem" in weaponFromEntry(e)));
           return near.length === 1 ? near[0] : undefined;
         })();
       return found ? weaponFromEntry(found) : null;
