@@ -94,6 +94,7 @@ import {
     formatEdgeNote,
     formatStanding,
     formatDamageForGm,
+    formatResistedDamageForGm,
     formatHealForGm,
     formatHealingOffer,
     formatNpcRoll,
@@ -1622,14 +1623,34 @@ export class GameSession {
         return {roll, pool, threshold, held: roll.hits >= threshold};
     }
 
+    /**
+     * Puts damage on the monitor that the target already resisted at the table, such as a drain roll, so no
+     * resistance roll is made. A player character it would kill is refused, because only a held resistance roll lets
+     * their player burn Edge for Not Dead Yet.
+     */
+    private async harmResisted(target: Found, label: string, damageValue: number, damageType: DamageType): Promise<ToolReply> {
+        if (target.kind === "pc" && this.roster.wouldKill("pc", target.id, damageType, damageValue)) return {
+            ok: false,
+            text: `${damageValue} ${damageType} damage would kill ${target.name}, and with no resistance roll their player would have no chance to burn Edge for Not Dead Yet. Nothing was applied. Call deal_damage again without resisted, so ${target.name} rolls Body with the hold option.`
+        };
+        const before = this.roster.view(target.kind, target.id)!;
+        const after = this.roster.damage(target.kind, target.id, damageType, damageValue);
+        this.announce(after);
+        const composure = this.testNerve(before, after);
+        await this.record({kind: "damage", label, damageType, damageValue, resistedBy: "already", taken: damageValue, after, ...(composure && {composure})});
+        await this.persist();
+        return {ok: true, text: formatResistedDamageForGm({label, damageType, damageValue, after, ...(composure && {composure})})};
+    }
+
     private async dealDamage(input: unknown): Promise<ToolReply> {
         const parsed = DealDamageInput.safeParse(input);
         if (!parsed.success) return {ok: false, text: `The damage was not valid: ${z.prettifyError(parsed.error)}`};
-        const {label, target: ref, damageValue, damageType} = parsed.data;
+        const {label, target: ref, damageValue, damageType, resisted} = parsed.data;
         const target = this.roster.resolve(ref);
         if (!target.ok) return {ok: false, text: target.error};
-        const refusal = this.alreadyDead(target) ?? (target.kind === "pc" ? this.noRoomForRolls() : null);
+        const refusal = this.alreadyDead(target) ?? (target.kind === "pc" && !resisted ? this.noRoomForRolls() : null);
         if (refusal) return refusal;
+        if (resisted) return this.harmResisted(target, label, damageValue, damageType);
 
         const done = await this.harm(target, label, damageValue, damageType);
         return {ok: true, text: done.waiting ? `${done.text} ${WAIT_FOR_DICE}` : done.text};

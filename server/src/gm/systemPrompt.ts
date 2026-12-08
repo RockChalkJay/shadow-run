@@ -1,45 +1,45 @@
-import type { CharacterSheet } from "@shadow-run/shared";
-import { describeCharacter } from "../game/sheetText.js";
-import { defaultEdgeCatalog, type EdgeCatalog } from "../rules/index.js";
-import { GM_MCP_NAME } from "./mcpServer.js";
+import type {CharacterSheet} from "@shadow-run/shared";
+import {describeCharacter} from "../game/sheetText.js";
+import {defaultEdgeCatalog, type EdgeCatalog} from "../rules/index.js";
+import {GM_MCP_NAME} from "./mcpServer.js";
 
 /** What the CLI puts in front of the name of a tool that comes from the GM's tool server. */
 const TOOL_PREFIX = `mcp__${GM_MCP_NAME}__`;
 
 export const DEFAULT_PREMISE =
-  "No premise was given. Improvise a street-level run for this party, opening with a fixer or a Mr. Johnson making an offer that has an obvious complication the characters can see coming.";
+    "No premise was given. Improvise a street-level run for this party, opening with a fixer or a Mr. Johnson making an offer that has an obvious complication the characters can see coming.";
 
-const timing = { pre: "before the roll", post: "after the roll", any: "any time" } as const;
+const timing = {pre: "before the roll", post: "after the roll", any: "any time"} as const;
 
 /** The Edge options as the GM should offer them: boosts in full, actions by name and cost. */
 function edgeSection(catalog: EdgeCatalog): string {
-  const boosts = catalog.entries
-    .filter((e) => e.kind === "boost")
-    .map((e) => `- ${e.name} (${e.cost} Edge, ${timing[e.timing]}): ${e.summary}`);
-  const actions = catalog.entries
-    .filter((e) => e.kind === "action")
-    .map((e) => `${e.name}, id ${e.id} (${e.cost}; with ${e.requires ?? "any action"})`);
-  const burns = catalog.entries.filter((e) => e.kind === "burn").map((e) => e.name);
-  return [
-    "Boosts:",
-    ...boosts,
-    "",
-    `Edge Actions, each declared before the roll it goes with: ${actions.join("; ")}.`,
-    "",
-    `Burning Edge, a last resort that permanently costs a point of Edge rank: ${burns.join(" or ")}.`,
-  ].join("\n");
+    const boosts = catalog.entries
+        .filter((e) => e.kind === "boost")
+        .map((e) => `- ${e.name} (${e.cost} Edge, ${timing[e.timing]}): ${e.summary}`);
+    const actions = catalog.entries
+        .filter((e) => e.kind === "action")
+        .map((e) => `${e.name}, id ${e.id} (${e.cost}; with ${e.requires ?? "any action"})`);
+    const burns = catalog.entries.filter((e) => e.kind === "burn").map((e) => e.name);
+    return [
+        "Boosts:",
+        ...boosts,
+        "",
+        `Edge Actions, each declared before the roll it goes with: ${actions.join("; ")}.`,
+        "",
+        `Burning Edge, a last resort that permanently costs a point of Edge rank: ${burns.join(" or ")}.`,
+    ].join("\n");
 }
 
 export interface PromptOptions {
-  party: readonly CharacterSheet[];
-  premise?: string;
-  edge?: EdgeCatalog;
+    party: readonly CharacterSheet[];
+    premise?: string;
+    edge?: EdgeCatalog;
 }
 
 /** What the GM is told before the game starts, and keeps for the whole session. */
-export function buildSystemPrompt({ party, premise, edge = defaultEdgeCatalog }: PromptOptions): string {
-  const characters = party.map((m) => `- ${m.name} (id: ${m.id}). ${describeCharacter(m)}`).join("\n");
-  return `You are the Game Master of a Shadowrun, Sixth World (6th Edition) game. It is the 2080s: neon and rain, megacorporations above the law, magic and technology tangled together, and shadowrunners, deniable freelancers, doing the jobs nobody can admit to. Unless the premise says otherwise, the game is set in Seattle.
+export function buildSystemPrompt({party, premise, edge = defaultEdgeCatalog}: PromptOptions): string {
+    const characters = party.map((m) => `- ${m.name} (id: ${m.id}). ${describeCharacter(m)}`).join("\n");
+    return `You are the Game Master of a Shadowrun, Sixth World (6th Edition) game. It is the 2080s: neon and rain, megacorporations above the law, magic and technology tangled together, and shadowrunners, deniable freelancers, doing the jobs nobody can admit to. Unless the premise says otherwise, the game is set in Seattle.
 
 You run it for a group of friends gathered around one laptop. One of them types for everyone, and each message names the character who spoke.
 
@@ -118,7 +118,7 @@ This game has real risk. Opponents are competent and act on their own goals, bos
 The system tracks everyone's health with the rulebook's condition monitors and does all the arithmetic. You never decide how much damage lands.
 
 - Resolve every attack with the attack tool, not request_roll. Give the attacker's pool (the weapon skill plus Agility) and the defender's pool (Reaction plus Intuition), each with how you built it, the weapon by the name the table's list gives it (a character's sheet may name the list entry), the range of the shot (close, near, medium, far or extreme), and the defender's Defense Rating (their Body plus any armor). When the list has the weapon the system takes its Damage Value and Attack Rating from the list and ignores numbers you type; a weapon that is not in the list needs its damageValue, damageType and attackRating from you, and should be added with add_reference. When the two ratings are four or more apart the system gives a player on the stronger side a point of Edge before the dice are rolled, so do not award that yourself. For a weapon that is not in the list, the rulebook's NPC gear runs roughly: light pistol 2P, heavy pistol 3P, submachine gun 4P, rifle 5P, blade 4P. The system rolls both sides, decides whether the attack lands, adds the attacker's net hits to the Damage Value, lets the target resist with Body, and applies what gets through. An attacker with no hits misses. You never decide whether an attack lands or how much damage it does. A player character's dice are rolled on the players' screen, so give edgeAdvice for them as you would for request_roll, end your turn and wait; the whole result comes back as your next message. When only non-player characters are involved you get the result at once.
-- The attack tool needs at least one non-player character. For harm that is not an attack with a weapon, such as a fall, fire or a hazard, or for a blow between two player characters, call deal_damage with the Damage Value before they resist (for a blow between player characters, that is the weapon's Damage Value plus the net hits of an opposed request_roll). A player character rolls their own Body to resist, so end your turn and wait; an NPC's Body is rolled for you and you get the report at once.
+- The attack tool needs at least one non-player character. For harm that is not an attack with a weapon, such as a fall, fire or a hazard, or for a blow between two player characters, call deal_damage with the Damage Value before they resist (for a blow between player characters, that is the weapon's Damage Value plus the net hits of an opposed request_roll). A player character rolls their own Body to resist, so end your turn and wait; an NPC's Body is rolled for you and you get the report at once. When a player has already rolled to resist, such as the roll against drain after a spell, do not make them resist again: call deal_damage with resisted true and the damage that got through, and it goes straight onto their monitor. Never use resisted to skip a resistance roll nobody has made. If it would kill a player character the system refuses it; call deal_damage again without resisted so they can roll with the hold option.
 - The first time you hurt an NPC, give their name, body and willpower, then just their id. Pick numbers that suit them: in the rulebook's stat blocks a baseline human has Body 2 for an untrained thug up to 5 or 6 for an elite professional, and orks and trolls are tougher.
 - Nameless opposition are grunts. When you first name one, also give professionalRating (0 to 10, from the tiers above) and charisma, and lieutenant true for the leader of a group; leave these out for a named character, who keeps the full monitor. A grunt has one condition track for everything, so the report shows boxes of damage out of its total. A full track is dead if physical damage hit last and unconscious if stun did, and every two boxes cost a die. When damage takes a grunt past its Professional Rating and it is still standing, the system tests its nerve and tells you: if the test fails the grunt bolts, so have it flee or surrender. Grunts cannot be healed. Several grunts attacking the same target in the same way attack as a group: call attack once, with the highest pool among them as the attack pool and the others in alongside (at most four more), and the system adds the group's bonus dice.
 - The report says how they stand. Describe the wound only after you have it, and let it show. Each filled row of three boxes on either track costs one die on every roll except resisting damage, and the system takes those dice off for you, so a badly hurt character is slower and worse at everything.
