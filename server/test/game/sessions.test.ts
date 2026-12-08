@@ -681,6 +681,14 @@ describe("what a run does for the characters", () => {
     expect(notices[1]).toBe("After session 1, Doc: History: run 1 added");
   });
 
+  it("sends the screen the updated sheets, so an open sheet shows what the run earned", async () => {
+    const t = await wrapped(REWARDS);
+    const sent = t.events.filter((e): e is Extract<ServerEvent, { type: "party.updated" }> => e.type === "party.updated");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.party.map((s) => s.id)).toEqual(["kira", "doc"]);
+    expect(sent[0]!.party.find((s) => s.id === "kira")?.personal?.karma).toBe(4);
+  });
+
   it("gives the GM's driver the updated sheets, so it is told them next time", async () => {
     const refreshed: Array<readonly { id: string; personal?: { karma?: number } | undefined }[]> = [];
     const driver: GmDriver = { ...wrapUpWith(REWARDS), refreshParty: async (party) => void refreshed.push(party) };

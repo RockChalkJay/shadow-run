@@ -1,4 +1,4 @@
-import type { ServerEvent } from "@shadow-run/shared";
+import { CharacterSheet, type ServerEvent } from "@shadow-run/shared";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -275,5 +275,50 @@ describe("the table screen", () => {
       await userEvent.keyboard("{Enter}");
       expect(socket().sent).toEqual([{ type: "player.say", characterId: "kira", text: "I look around" }]);
     });
+  });
+});
+
+describe("a character's sheet on the table screen", () => {
+  const attributes = { body: 5, agility: 6, reaction: 5, strength: 4, willpower: 3, logic: 2, intuition: 4, charisma: 2, edge: 3, essence: 6 };
+  const kira = (over: object = {}) => CharacterSheet.parse({ version: 1, id: "kira", name: "Kira", metatype: "elf", attributes, backstory: "Grew up on the docks.", ...over });
+  const playing = async () => {
+    render(<App url="ws://x" />);
+    await act(async () => {});
+    socket().push(snapshot({ party: [kira()], transcript: [{ id: 1, ts: "t", kind: "gm", text: "Rain." }] }));
+  };
+
+  it("opens from the character's card, and shows the new sheet when a save changes it", async () => {
+    await playing();
+    await userEvent.click(screen.getByRole("button", { name: "Open Kira's sheet" }));
+    const dialog = screen.getByRole("dialog", { name: "Kira" });
+    expect(dialog.textContent).not.toContain("Karma");
+    socket().push({ type: "party.updated", party: [kira({ personal: { karma: 4, totalKarma: 4 } })] });
+    expect(screen.getByRole("dialog", { name: "Kira" }).textContent).toContain("Karma 4 (4 total)");
+  });
+
+  it("closes on Escape and gives focus back to the button that opened it", async () => {
+    await playing();
+    const open = screen.getByRole("button", { name: "Open Kira's sheet" });
+    await userEvent.click(open);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(open);
+  });
+
+  it("gives focus to the character's new Sheet button when a fight replaced the old one while the sheet was open", async () => {
+    await playing();
+    await userEvent.click(screen.getByRole("button", { name: "Open Kira's sheet" }));
+    socket().push({ type: "combat.updated", combat: { round: 1, order: [{ score: 12, members: [{ kind: "pc", id: "kira" }] }] } as never });
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open Kira's sheet" }));
+  });
+
+  it("opens again on the tab it was left on", async () => {
+    await playing();
+    await userEvent.click(screen.getByRole("button", { name: "Open Kira's sheet" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Story" }));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Open Kira's sheet" }));
+    expect(screen.getByRole("tab", { name: "Story" }).getAttribute("aria-selected")).toBe("true");
   });
 });

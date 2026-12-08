@@ -1106,7 +1106,7 @@ export class GameSession {
     return planned;
   }
 
-  /** Saves the sheets, each after a dated copy of the old one, makes them the sheets in play, tells the GM's driver and tells the table what changed. */
+  /** Saves the sheets, each after a dated copy of the old one, makes them the sheets in play, sends them to the screen, tells the GM's driver and tells the table what changed. */
   private async applyRewards(planned: Array<{ sheet: CharacterSheet; changes: string[] }>, date: string, number: number): Promise<Array<{ name: string; changes: string[] }>> {
     const saved: CharacterSheet[] = [];
     const told: Array<{ name: string; changes: string[] }> = [];
@@ -1124,6 +1124,7 @@ export class GameSession {
     if (saved.length === 0) return told;
     const played = withBurnedEdge(saved, this.burned);
     this.sheets = this.sheets.map((sheet) => played.find((p) => p.id === sheet.id) ?? sheet);
+    this.opts.emit({ type: "party.updated", party: [...this.sheets] });
     await this.opts.driver.refreshParty?.(this.sheets).catch((err) => console.warn(`The GM could not be given the updated sheets: ${err instanceof Error ? err.message : err}`));
     return told;
   }
