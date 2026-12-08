@@ -1,45 +1,45 @@
-import type { CharacterSheet } from "@shadow-run/shared";
-import { describeCharacter } from "../game/sheetText.js";
-import { defaultEdgeCatalog, type EdgeCatalog } from "../rules/index.js";
-import { GM_MCP_NAME } from "./mcpServer.js";
+import type {CharacterSheet} from "@shadow-run/shared";
+import {describeCharacter} from "../game/sheetText.js";
+import {defaultEdgeCatalog, type EdgeCatalog} from "../rules/index.js";
+import {GM_MCP_NAME} from "./mcpServer.js";
 
 /** What the CLI puts in front of the name of a tool that comes from the GM's tool server. */
 const TOOL_PREFIX = `mcp__${GM_MCP_NAME}__`;
 
 export const DEFAULT_PREMISE =
-  "No premise was given. Improvise a street-level run for this party, opening with a fixer or a Mr. Johnson making an offer that has an obvious complication the characters can see coming.";
+    "No premise was given. Improvise a street-level run for this party, opening with a fixer or a Mr. Johnson making an offer that has an obvious complication the characters can see coming.";
 
-const timing = { pre: "before the roll", post: "after the roll", any: "any time" } as const;
+const timing = {pre: "before the roll", post: "after the roll", any: "any time"} as const;
 
 /** The Edge options as the GM should offer them: boosts in full, actions by name and cost. */
 function edgeSection(catalog: EdgeCatalog): string {
-  const boosts = catalog.entries
-    .filter((e) => e.kind === "boost")
-    .map((e) => `- ${e.name} (${e.cost} Edge, ${timing[e.timing]}): ${e.summary}`);
-  const actions = catalog.entries
-    .filter((e) => e.kind === "action")
-    .map((e) => `${e.name}, id ${e.id} (${e.cost}; with ${e.requires ?? "any action"})`);
-  const burns = catalog.entries.filter((e) => e.kind === "burn").map((e) => e.name);
-  return [
-    "Boosts:",
-    ...boosts,
-    "",
-    `Edge Actions, each declared before the roll it goes with: ${actions.join("; ")}.`,
-    "",
-    `Burning Edge, a last resort that permanently costs a point of Edge rank: ${burns.join(" or ")}.`,
-  ].join("\n");
+    const boosts = catalog.entries
+        .filter((e) => e.kind === "boost")
+        .map((e) => `- ${e.name} (${e.cost} Edge, ${timing[e.timing]}): ${e.summary}`);
+    const actions = catalog.entries
+        .filter((e) => e.kind === "action")
+        .map((e) => `${e.name}, id ${e.id} (${e.cost}; with ${e.requires ?? "any action"})`);
+    const burns = catalog.entries.filter((e) => e.kind === "burn").map((e) => e.name);
+    return [
+        "Boosts:",
+        ...boosts,
+        "",
+        `Edge Actions, each declared before the roll it goes with: ${actions.join("; ")}.`,
+        "",
+        `Burning Edge, a last resort that permanently costs a point of Edge rank: ${burns.join(" or ")}.`,
+    ].join("\n");
 }
 
 export interface PromptOptions {
-  party: readonly CharacterSheet[];
-  premise?: string;
-  edge?: EdgeCatalog;
+    party: readonly CharacterSheet[];
+    premise?: string;
+    edge?: EdgeCatalog;
 }
 
 /** What the GM is told before the game starts, and keeps for the whole session. */
-export function buildSystemPrompt({ party, premise, edge = defaultEdgeCatalog }: PromptOptions): string {
-  const characters = party.map((m) => `- ${m.name} (id: ${m.id}). ${describeCharacter(m)}`).join("\n");
-  return `You are the Game Master of a Shadowrun, Sixth World (6th Edition) game. It is the 2080s: neon and rain, megacorporations above the law, magic and technology tangled together, and shadowrunners, deniable freelancers, doing the jobs nobody can admit to. Unless the premise says otherwise, the game is set in Seattle.
+export function buildSystemPrompt({party, premise, edge = defaultEdgeCatalog}: PromptOptions): string {
+    const characters = party.map((m) => `- ${m.name} (id: ${m.id}). ${describeCharacter(m)}`).join("\n");
+    return `You are the Game Master of a Shadowrun, Sixth World (6th Edition) game. It is the 2080s: neon and rain, megacorporations above the law, magic and technology tangled together, and shadowrunners, deniable freelancers, doing the jobs nobody can admit to. Unless the premise says otherwise, the game is set in Seattle.
 
 You run it for a group of friends gathered around one laptop. One of them types for everyone, and each message names the character who spoke.
 
