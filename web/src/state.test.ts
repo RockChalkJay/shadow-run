@@ -1,4 +1,4 @@
-import type { RollRequest, ServerEvent, TranscriptEntry } from "@shadow-run/shared";
+import type { CharacterSheet, RollRequest, ServerEvent, TranscriptEntry } from "@shadow-run/shared";
 import { describe, expect, it } from "vitest";
 import { initialState, reduce, type TableState } from "./state";
 
@@ -65,6 +65,13 @@ describe("the table's state", () => {
     const refused = apply(initialState, { type: "error", message: "This roll is 4 dice; you entered 3." });
     expect(refused.error).toBe("This roll is 4 dice; you entered 3.");
     expect(reduce(refused, { type: "acted" }).error).toBeNull();
+  });
+
+  it("takes the sheets the server sends after a session is saved, so an open sheet shows the new ones", () => {
+    const before = { id: "kira", name: "Kira" } as CharacterSheet;
+    const after = { id: "kira", name: "Kira", personal: { karma: 4 } } as CharacterSheet;
+    const state = apply({ ...initialState, party: [before] }, { type: "party.updated", party: [after] });
+    expect(state.party).toEqual([after]);
   });
 
   it("tracks the connection", () => {

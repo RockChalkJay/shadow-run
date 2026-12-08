@@ -102,6 +102,8 @@ export function reduce(state: TableState, action: Action): TableState {
     }
     case "character.updated":
       return { ...state, characters: state.characters.some((c) => c.kind === event.character.kind && c.id === event.character.id) ? state.characters.map((c) => (c.kind === event.character.kind && c.id === event.character.id ? event.character : c)) : [...state.characters, event.character] };
+    case "party.updated":
+      return { ...state, party: event.party };
     case "combat.updated":
       return { ...state, combat: event.combat };
     case "error":

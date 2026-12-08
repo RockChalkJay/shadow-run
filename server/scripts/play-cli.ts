@@ -185,6 +185,10 @@ function handle(event: ServerEvent) {
     case "character.updated":
       characters = [...characters.filter((c) => !(c.kind === event.character.kind && c.id === event.character.id)), event.character];
       break;
+    case "party.updated":
+      party = event.party;
+      active = party.find((m) => m.id === active?.id) ?? active;
+      break;
     case "usage":
       break;
     case "error":

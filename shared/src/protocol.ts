@@ -208,6 +208,8 @@ export type ServerEvent =
   | { type: "gm.turn_done"; turnId: number }
   | { type: "usage"; usage: Usage }
   | { type: "character.updated"; character: CharacterView }
+  /** The player characters' sheets changed, as they do when a session is saved; replaces the snapshot's `party`. */
+  | { type: "party.updated"; party: CharacterSheet[] }
   /** A fight began, gained people, moved to a new round, or ended (null). */
   | { type: "combat.updated"; combat: CombatState | null }
   | { type: "entry"; entry: TranscriptEntry }
