@@ -141,6 +141,15 @@ export function formatDamageForGm(r: DamageReport): string {
   ].join("\n");
 }
 
+/** What the GM is told once damage that was resisted at the table has been put on the monitor. */
+export function formatResistedDamageForGm(r: { label: string; damageType: DamageType; damageValue: number; after: CharacterView; composure?: DamageReport["composure"] }): string {
+  return [
+    `DAMAGE RESULT. ${r.label}: ${r.damageValue} ${r.damageType} damage to ${r.after.name}, already resisted at the table, so all ${r.damageValue} ${r.damageType} damage got through.`,
+    formatStanding(r.after),
+    ...(r.composure ? [formatComposure(r.after, r.composure)] : []),
+  ].join("\n");
+}
+
 /** The result of a grunt's test of nerve, which is binding: a grunt that fails it bolts. */
 function formatComposure(after: CharacterView, c: NonNullable<DamageReport["composure"]>): string {
   const name = after.name;

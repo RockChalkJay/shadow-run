@@ -110,9 +110,10 @@ export type TranscriptEntry =
       label: string;
       damageType: DamageType;
       damageValue: number;
-      /** The resistance roll: made by the app or at the table for a player character, by the system for an NPC. */
-      resistance: RollResult;
-      resistedBy: "app" | "physical" | "system";
+      /** The resistance roll: made by the app or at the table for a player character, by the system for an NPC. Absent when `resistedBy` is "already". */
+      resistance?: RollResult;
+      /** "already": resisted before the GM reported it, so `damageValue` is what landed and there is no roll. */
+      resistedBy: "app" | "physical" | "system" | "already";
       /** Damage that got through. */
       taken: number;
       after: CharacterView;

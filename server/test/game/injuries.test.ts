@@ -278,6 +278,65 @@ describe("a restart", () => {
   });
 });
 
+describe("damage the target has already resisted", () => {
+  const resistedHurt = (target: object, damageValue: number, damageType = "stun", label = "Drain from the spell") => ({ ...hurt(target, damageValue, damageType, label), resisted: true });
+
+  it("goes straight onto a player character's monitor with no resistance roll", async () => {
+    const runner = toolRunner();
+    const { session, events, store } = await newSession(runner.driver);
+    const reply = await runner.run(session, (ctx) => ctx.tools.dealDamage(resistedHurt(kira, 1)));
+
+    expect(reply).toEqual({
+      ok: true,
+      text: [
+        "DAMAGE RESULT. Drain from the spell: 1 stun damage to Kira, already resisted at the table, so all 1 stun damage got through.",
+        "Kira: Physical 0/11, Stun 1/10, Overflow 0/10.",
+      ].join("\n"),
+    });
+    expect(session.snapshot().pendingRolls).toHaveLength(0);
+    expect(events.some((e) => e.type === "roll.requested")).toBe(false);
+    expect(session.snapshot().characters.find((c) => c.id === "kira")).toMatchObject({ monitor: { stun: 1 }, status: "active" });
+    expect(events).toContainEqual({ type: "character.updated", character: expect.objectContaining({ id: "kira", monitor: expect.objectContaining({ stun: 1 }) }) });
+    const entry = (await store.recentEntries(10)).find((e) => e.kind === "damage");
+    expect(entry).toMatchObject({ label: "Drain from the spell", damageValue: 1, taken: 1, resistedBy: "already" });
+    expect(entry).not.toHaveProperty("resistance");
+  });
+
+  it("goes straight onto a non-player character's monitor too", async () => {
+    const runner = toolRunner();
+    const { session } = await newSession(runner.driver);
+    const reply = await runner.run(session, (ctx) => ctx.tools.dealDamage(resistedHurt(ganger, 4, "physical")));
+    expect(reply.text).toContain("already resisted at the table, so all 4 physical damage got through");
+    expect(session.snapshot().characters.find((c) => c.id === "ganger-1")).toMatchObject({ monitor: { physical: 4 } });
+  });
+
+  it("will not hurt the dead again", async () => {
+    const runner = toolRunner();
+    const { session } = await newSession(runner.driver, { d6: scriptedD6([2, 2, 2]) });
+    const [, again] = await runner.run(session, async (ctx) => [
+      await ctx.tools.dealDamage(hurt(ganger, 30)),
+      await ctx.tools.dealDamage(resistedHurt({ kind: "npc", id: "ganger-1" }, 3)),
+    ]);
+    expect(again).toEqual({ ok: false, text: "Ganger is already dead." });
+  });
+
+  it("is refused when it would kill a player character, so they keep their chance to burn Not Dead Yet", async () => {
+    const runner = toolRunner();
+    const { session } = await newSession(runner.driver);
+    const reply = await runner.run(session, (ctx) => ctx.tools.dealDamage(resistedHurt(kira, 40, "physical", "Shotgun blast")));
+
+    expect(reply).toMatchObject({ ok: false, text: expect.stringContaining("would kill Kira") });
+    expect(reply.text).toContain("without resisted");
+    expect(session.snapshot().characters.find((c) => c.id === "kira")).toMatchObject({ monitor: { physical: 0, overflow: 0 }, status: "active" });
+    expect(session.snapshot().pendingRolls).toHaveLength(0);
+  });
+
+  it("still opens a Body roll when it is not marked as resisted", async () => {
+    const { session } = await dealt([hurt(kira, 1, "stun", "Drain from the spell")]);
+    expect(session.snapshot().pendingRolls[0]).toMatchObject({ characterId: "kira", soak: { damageValue: 1, damageType: "stun" } });
+  });
+});
+
 describe("snapshot", () => {
   it("shows every player character to a newly connected client, hurt or not", async () => {
     const { session } = await newSession(new ScriptedGmDriver([]));

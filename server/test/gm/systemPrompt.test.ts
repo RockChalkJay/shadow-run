@@ -135,6 +135,12 @@ describe("the GM's system prompt", () => {
     expect(prompt).toContain("the result you receive already counts it");
   });
 
+  it("tells the GM not to make a player resist twice, such as drain, and never to skip a roll nobody has made", () => {
+    expect(prompt).toContain("call deal_damage with resisted true and the damage that got through");
+    expect(prompt).toContain("Never use resisted to skip a resistance roll nobody has made.");
+    expect(prompt).toContain("call deal_damage again without resisted");
+  });
+
   it("tells the GM the system owns injuries, and how to hurt and heal", () => {
     expect(prompt).toContain("You never decide how much damage lands");
     expect(prompt).toContain("Resolve every attack with the attack tool, not request_roll.");

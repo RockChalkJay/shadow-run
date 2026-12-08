@@ -99,7 +99,9 @@ function show(entry: TranscriptEntry) {
       return;
     }
     case "damage":
-      line(`\n  ${entry.after.name} resists ${entry.damageValue} ${entry.damageType} damage (${entry.label}): ${showDice(entry.resistance)} = ${entry.resistance.hits} hit(s), takes ${entry.taken}`);
+      line(entry.resistance
+        ? `\n  ${entry.after.name} resists ${entry.damageValue} ${entry.damageType} damage (${entry.label}): ${showDice(entry.resistance)} = ${entry.resistance.hits} hit(s), takes ${entry.taken}`
+        : `\n  ${entry.after.name} takes ${entry.taken} ${entry.damageType} damage (${entry.label}), already resisted`);
       line(`  ${formatStanding(entry.after)}\n`);
       return;
     case "edge_burn":

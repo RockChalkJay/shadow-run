@@ -110,6 +110,9 @@ function buildServer(handlers: GmToolHandlers): McpServer {
         "yourself how much damage lands. Give the Damage Value before the target resists; the target resists with " +
         "Body and the system applies what gets through. A player character rolls their own Body on the table's " +
         "screen, so end your turn and wait; an NPC's Body is rolled for you and you get the report straight away. " +
+        "When the target has already resisted at the table, such as a drain roll, pass resisted true with the damage " +
+        "that got through: it goes straight onto their monitor with no second roll. Never use resisted to skip a " +
+        "resistance roll nobody has made; damage that would kill a player character is refused with it. " +
         "The first time you name an NPC give their name, body and willpower; after that the id is enough. " +
         "Do not narrate the wound until you have the report.",
       inputSchema: DealDamageInput.shape,

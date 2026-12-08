@@ -51,7 +51,7 @@ function plain(entry: TranscriptEntry): string | null {
   switch (entry.kind) {
     case "roll_cancelled": return `Roll skipped: ${entry.label}`;
     case "npc": return `${entry.label}: ${plural(entry.roll.hits, "hit")}${entry.success === undefined ? "" : entry.success ? ", success" : ", failure"}`;
-    case "damage": return `${entry.after.name} resists ${entry.damageValue} ${entry.damageType} damage (${entry.label}) and takes ${entry.taken}${entry.after.status === "dead" ? ". DEAD" : entry.after.status === "unconscious" ? ". Unconscious" : ""}`;
+    case "damage": return `${entry.after.name} ${entry.resistedBy === "already" ? "takes" : `resists ${entry.damageValue} ${entry.damageType} damage (${entry.label}) and takes`} ${entry.taken}${entry.resistedBy === "already" ? ` ${entry.damageType} damage (${entry.label}), already resisted` : ""}${entry.after.status === "dead" ? ". DEAD" : entry.after.status === "unconscious" ? ". Unconscious" : ""}`;
     case "attack": return `${entry.attacker} ${entry.hit ? "hits" : "misses"} ${entry.defender} with ${entry.weapon.name}${entry.hit && entry.damageValue > 0 ? ` for Damage Value ${entry.damageValue}` : ""}${entry.edgeAction ? ` (${entry.edgeAction})` : ""}`;
     case "heal": return `${entry.reason}: ${entry.after.name} heals ${entry.healed} ${entry.type}`;
     case "edge": return entry.gained < 0 ? `${entry.name} loses ${-entry.gained} Edge: ${entry.reason}` : `${entry.name} gains ${entry.gained} Edge: ${entry.reason}`;

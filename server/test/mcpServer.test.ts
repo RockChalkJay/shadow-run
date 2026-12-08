@@ -220,6 +220,7 @@ describe("GM MCP server", () => {
   it("tells the GM never to decide the damage itself and not to heal without a roll", async () => {
     const { tools } = await client.listTools();
     expect(tools.find((t) => t.name === "deal_damage")?.description).toMatch(/never decide\s+yourself how much damage lands/);
+    expect(tools.find((t) => t.name === "deal_damage")?.description).toMatch(/already resisted at the table.*resisted true/s);
     expect(tools.find((t) => t.name === "heal")?.description).toMatch(/Healing needs a roll/);
   });
 

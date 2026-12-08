@@ -28,6 +28,7 @@ export const DealDamageInput = z.object({
   target: CharacterRef,
   damageValue: z.number().int().min(1).max(40).describe("The Damage Value before the target resists"),
   damageType: DamageType.describe("'physical' or 'stun'"),
+  resisted: z.boolean().optional().describe("True when damageValue is what lands because the target already resisted it at the table (a drain roll, a roll they already made), so the system makes no resistance roll"),
 });
 export type DealDamageInput = z.infer<typeof DealDamageInput>;
 
