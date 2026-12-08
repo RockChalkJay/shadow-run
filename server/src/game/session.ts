@@ -40,7 +40,7 @@ import {
 import { z } from "zod";
 import { basename } from "node:path";
 import { CampaignMemory, memoryBrief, npcLine, recallText } from "./campaignMemory.js";
-import type { Reference } from "../reference/index.js";
+import { RANGES, type Reference } from "../reference/index.js";
 import { applyRunUpdate, describeChanges, saveSheetWithCopy, type RunUpdate } from "./characterUpdate.js";
 import { withBurnedEdge } from "./burned.js";
 import { historyRecall } from "./sheetText.js";
@@ -1321,9 +1321,14 @@ export class GameSession {
   private async attack(input: unknown): Promise<ToolReply> {
     const parsed = AttackInput.safeParse(input);
     if (!parsed.success) return { ok: false, text: `The attack was not valid: ${z.prettifyError(parsed.error)}` };
-    const { label, stakes, weapon, attackPool, defensePool, edgeAdvice, attackRating, defenseRating, edgeAction } = parsed.data;
+    const { label, stakes, attackPool, defensePool, edgeAdvice, defenseRating, edgeAction } = parsed.data;
     const attacker = this.roster.resolve(parsed.data.attacker);
     if (!attacker.ok) return { ok: false, text: attacker.error };
+    const armed = await this.armedWith(parsed.data, attacker);
+    if (!armed.ok) return { ok: false, text: armed.error };
+    const { weapon, attackRating } = armed;
+    // What the list decided is told back to the GM, so it is never left believing numbers it typed.
+    const told = (reply: ToolReply): ToolReply => (armed.note ? { ...reply, text: `${armed.note}\n${reply.text}` } : reply);
     const defender = this.roster.resolve(parsed.data.defender);
     if (!defender.ok) return { ok: false, text: defender.error };
 
@@ -1352,7 +1357,7 @@ export class GameSession {
         name: theirs.name,
         pool: afterWounds(defensePool.total, defenderView.woundModifier),
       });
-      return this.putOnScreen(this.rolls.create(request.input, { attack: request.attack, ...(named && { edgeAction: named.action }) }), `${attacker.name}'s attack`, (requestId) => this.edgeFromAttack(attacker, defender, attackRating, defenseRating, requestId));
+      return told(await this.putOnScreen(this.rolls.create(request.input, { attack: request.attack, ...(named && { edgeAction: named.action }) }), `${attacker.name}'s attack`, (requestId) => this.edgeFromAttack(attacker, defender, attackRating, defenseRating, requestId)));
     }
 
     const attackDice = afterWounds(attackPool.total, attackerView.woundModifier) + groupBonusDice(groupSize);
@@ -1363,7 +1368,7 @@ export class GameSession {
         const named = edgeAction === undefined ? undefined : this.edgeActionFor(defender.id, edgeAction, "defense");
         if (named && !named.ok) return { ok: false, text: named.error };
         const request = defenderRequest(shared, { characterId: defender.id, pool: defensePool }, { id: attacker.id, name: attackerName, pool: attackDice }, groupSize);
-        return this.putOnScreen(this.rolls.create(request.input, { attack: request.attack, ...(named && { edgeAction: named.action }) }), `${defender.name}'s defense`, () => this.edgeFromAttack(attacker, defender, attackRating + groupSize - 1, defenseRating));
+        return told(await this.putOnScreen(this.rolls.create(request.input, { attack: request.attack, ...(named && { edgeAction: named.action }) }), `${defender.name}'s defense`, () => this.edgeFromAttack(attacker, defender, attackRating + groupSize - 1, defenseRating)));
       }
     }
     if (edgeAction !== undefined) return { ok: false, text: "No player character has dice to roll in this attack, so there is no Edge Action to use: non-player characters do not use Edge." };
@@ -1383,7 +1388,43 @@ export class GameSession {
       defenseDice,
       defendedBy: "system",
     });
-    return { ok: true, text: settled.resist ? `${settled.text}\n${settled.resist} ${WAIT_FOR_DICE}` : settled.text };
+    return told({ ok: true, text: settled.resist ? `${settled.text}\n${settled.resist} ${WAIT_FOR_DICE}` : settled.text });
+  }
+
+  /**
+   * The weapon and Attack Rating an attack is made with. A weapon the table's list has (named in the attack, or pointed at by the
+   * attacker's sheet) gives its own Damage Value, and its Attack Rating at the range asked for, whatever the GM typed; a shot the
+   * weapon cannot reach is refused. A weapon the list does not have uses the numbers the GM gives, as it always did.
+   */
+  private async armedWith(input: AttackInput, attacker: Found): Promise<{ ok: true; weapon: Weapon; attackRating: number; note?: string } | { ok: false; error: string }> {
+    const typed = input.weapon;
+    const sheet = attacker.kind === "pc" ? this.sheets.find((s) => s.id === attacker.id) : undefined;
+    const pointed = [...(sheet?.rangedWeapons ?? []), ...(sheet?.meleeWeapons ?? [])].find((w) => w.name.toLowerCase() === typed.name.toLowerCase())?.reference;
+    const listed = this.opts.reference ? await this.opts.reference.weapon(pointed ?? typed.name, pointed) : null;
+
+    if (!listed || "problem" in listed) {
+      // The list has nothing usable for this weapon, so the GM's own numbers are used, as they always were.
+      if (typed.damageValue === undefined || typed.damageType === undefined) {
+        const why = listed ? `${listed.problem}. Give the weapon's damageValue and damageType, and correct the entry with add_reference.` : `"${typed.name}" is not in the table's list. Look it up with lookup_reference, or give its damageValue and damageType (and add it with add_reference so it is the same next time).`;
+        return { ok: false, error: why };
+      }
+      if (input.attackRating === undefined) return { ok: false, error: `Give the attacker's attackRating: there is no entry in the table's list to take it from for "${typed.name}".` };
+      return { ok: true, weapon: { name: typed.name, damageValue: typed.damageValue, damageType: typed.damageType }, attackRating: input.attackRating };
+    }
+
+    const weapon: Weapon = { name: listed.entry.name, damageValue: listed.damageValue, damageType: listed.damageType };
+    const reach = RANGES.filter((r) => listed.ratings[r] !== null);
+    const code = `${weapon.damageValue}${weapon.damageType === "stun" ? "S" : "P"}`;
+    const trust = listed.entry.confirmed ? "" : ` (that entry is not yet confirmed${listed.entry.source.kind === "web" ? ", from the web" : ", read from a book by the game"})`;
+    const differs = typed.damageValue !== undefined && (typed.damageValue !== weapon.damageValue || typed.damageType !== weapon.damageType);
+    const note = `Used the table's list for ${weapon.name}: Damage Value ${code}${differs ? `, not the ${typed.damageValue}${typed.damageType === "stun" ? "S" : "P"} you gave` : ""}${trust}.`;
+    if (input.range !== undefined) {
+      const rating = listed.ratings[input.range];
+      if (rating === null) return { ok: false, error: `${weapon.name} has no Attack Rating at ${input.range} range, so it cannot reach that far.${reach.length > 0 ? ` It reaches ${reach.join(", ")}.` : ""}` };
+      return { ok: true, weapon, attackRating: rating, note: `${note} Attack Rating ${rating} at ${input.range} range.` };
+    }
+    if (input.attackRating !== undefined) return { ok: true, weapon, attackRating: input.attackRating, note };
+    return { ok: false, error: `Say the range of the shot (${(reach.length > 0 ? reach : RANGES).join(", ")}) so the Attack Rating can be taken from the list for ${weapon.name}, or give attackRating yourself.` };
   }
 
   /**

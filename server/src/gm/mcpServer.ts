@@ -79,14 +79,18 @@ function buildServer(handlers: GmToolHandlers): McpServer {
       description:
         "Resolve one attack with a weapon: a gunshot, a sword swing, a punch. Use it for every attack in a fight, " +
         "in place of request_roll and deal_damage. Give the attacker's pool (weapon skill plus Agility) and the " +
-        "defender's pool (Reaction plus Intuition), each with how you built it, and the weapon's base Damage Value. " +
+        "defender's pool (Reaction plus Intuition), each with how you built it, and the weapon by the name the table's " +
+        "list gives it. If the list has the weapon, the system takes its Damage Value and its Attack Rating at the `range` " +
+        "you give (close, near, medium, far or extreme) from the list, ignores numbers you type for it, and refuses a shot " +
+        "the weapon cannot reach; the reply tells you what it used. A weapon the list does not have needs its damageValue " +
+        "and damageType and the attackRating from you, and should be added with add_reference. " +
         "The system rolls both sides, adds the attacker's net hits to the Damage Value, has the defender resist with " +
         "Body, and applies what gets through. You never decide whether it hits or how much damage lands. An attacker " +
         "with no hits misses. A player character's dice are rolled on the players' screen, so when the reply says a " +
         "roll is waiting, end your turn and wait; the full result comes back as your next message. When only " +
         "non-player characters are involved you get the result straight away. At least one side must be a non-player " +
-        "character. The first time you name an NPC give their name, body and willpower. Give the attacker's Attack Rating " +
-        "and the defender's Defense Rating too: when they are four or more apart the system gives a player on the stronger side a point " +
+        "character. The first time you name an NPC give their name, body and willpower. Give the defender's Defense Rating " +
+        "(and the attacker's Attack Rating when the weapon is not in the list): when they are four or more apart the system gives a player on the stronger side a point " +
         "of Edge before the dice are rolled. Grunts attacking together " +
         "attack as a group: name one as the attacker, give the highest pool among them, and list the rest in alongside. " +
         "When a player character " +

@@ -122,7 +122,8 @@ describe("the GM's system prompt", () => {
   });
 
   it("tells the GM how Edge is gained: by rating gaps on its own, and by awards in a confrontation with a reason", () => {
-    expect(prompt).toContain("the attacker's Attack Rating with it at this range, and the defender's Defense Rating (their Body plus any armor)");
+    expect(prompt).toContain("the defender's Defense Rating (their Body plus any armor)");
+    expect(prompt).toContain("takes its Damage Value and Attack Rating from the list and ignores numbers you type");
     expect(prompt).toContain("so do not award that yourself");
     expect(prompt).toContain("Edge is gained only in such a confrontation.");
     expect(prompt).toContain("You may award a player 1 Edge with award_edge, giving a reason they will read");

@@ -49,7 +49,13 @@ export const AttackInput = z.object({
   label: z.string().min(1).describe("What happens, e.g. 'Kira shoots the ganger on the stairs'"),
   attacker: CharacterRef,
   defender: CharacterRef,
-  weapon: Weapon,
+  weapon: z
+    .object({
+      name: Weapon.shape.name.describe("The weapon as the table's list names it (look it up with lookup_reference if unsure), e.g. 'Ares Predator VI'"),
+      damageValue: Weapon.shape.damageValue.optional().describe("Only for a weapon that is not in the table's list. For one that is, the list's Damage Value is used and this is ignored"),
+      damageType: Weapon.shape.damageType.optional().describe("Only for a weapon that is not in the table's list: 'physical' or 'stun'"),
+    })
+    .describe("The weapon. If the table's list has it, its Damage Value and Attack Ratings come from the list, not from you"),
   attackPool: AttackPool.describe("The attacker's pool: the weapon skill plus Agility, adjusted for gear and conditions"),
   defensePool: AttackPool.describe("The defender's pool: Reaction plus Intuition, adjusted for cover, surprise and conditions"),
   alongside: z
@@ -59,12 +65,17 @@ export const AttackInput = z.object({
     .describe(
       "Other grunts attacking the same target in the same way as part of one group attack, besides the attacker. Give the highest pool in the group as attackPool; the system adds the group's bonus dice. Only grunts, and by the rulebook no more than 5 in a group including the attacker",
     ),
+  range: z
+    .enum(["close", "near", "medium", "far", "extreme"])
+    .optional()
+    .describe("The range band of the shot. For a weapon in the table's list the system takes the Attack Rating at that range from the list, and refuses a shot the weapon cannot reach"),
   attackRating: z
     .number()
     .int()
     .min(0)
     .max(40)
-    .describe("The attacker's Attack Rating with this weapon at this range. For a group, the highest among them; the system adds 1 for each member beyond the first"),
+    .optional()
+    .describe("The attacker's Attack Rating with this weapon at this range, for a weapon that is not in the table's list or when you have no range to give. For a group, the highest among them; the system adds 1 for each member beyond the first"),
   defenseRating: z.number().int().min(0).max(40).describe("The defender's Defense Rating: their Body plus any armor and other bonuses"),
   stakes: z.string().min(1).describe("What this attack means in the scene, for the players to read"),
   edgeAdvice: z
