@@ -4,6 +4,7 @@ import { useTable } from "./connection";
 import { Rail } from "./Rail";
 import { RulesContext, TestModeContext } from "./rules";
 import { RollCard } from "./RollCard";
+import { SheetDialog, type SheetTab } from "./Sheet";
 import { Story } from "./Story";
 import { MissionBox, SavedNote, type SessionMarker, SessionPill, WrapUpDialog, wrapUpBlock } from "./WrapUp";
 
@@ -24,6 +25,8 @@ export function App({ url }: { url: string }) {
   const [begun, setBegun] = useState(false);
   const [mission, setMission] = useState("");
   const [asking, setAsking] = useState(false);
+  const [sheetId, setSheetId] = useState<string | null>(null);
+  const [sheetTab, setSheetTab] = useState<SheetTab>("overview");
   const end = useRef<HTMLDivElement>(null);
   const sayBox = useRef<HTMLInputElement>(null);
   const pill = useRef<HTMLButtonElement>(null);
@@ -72,6 +75,7 @@ export function App({ url }: { url: string }) {
   }
 
   const typingOff = session.phase === "wrapping";
+  const shown = state.party.find((p) => p.id === sheetId);
   const endMarker = session.phase === "ended" ? state.transcript.findLast((e): e is SessionMarker => e.kind === "session" && e.event === "end" && e.number === session.number) : undefined;
 
   const submit = () => {
@@ -99,7 +103,7 @@ export function App({ url }: { url: string }) {
             {session.phase === "ended" && <SavedNote marker={endMarker} mission={mission} onMission={setMission} />}
             <div ref={end} />
           </div>
-          <Rail party={state.party} characters={state.characters} edge={state.edge} combat={state.combat} speaking={who} onSpeak={setSpeaker} send={send} pending={state.pending} error={state.error} />
+          <Rail party={state.party} characters={state.characters} edge={state.edge} combat={state.combat} speaking={who} onSpeak={setSpeaker} onSheet={setSheetId} send={send} pending={state.pending} error={state.error} />
         </div>
         <form className={`input${typingOff ? " off" : ""}`} onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <select aria-label="Speaking as" disabled={typingOff} value={who} onChange={(e) => setSpeaker(e.target.value)}>
@@ -110,6 +114,17 @@ export function App({ url }: { url: string }) {
         </form>
         {asking && (
           <WrapUpDialog error={state.error} connected={state.connected} onConfirm={() => send({ type: "session.wrapup" })} onClose={() => setAsking(false)} />
+        )}
+        {shown && !asking && (
+          <SheetDialog
+            key={shown.id}
+            sheet={shown}
+            view={state.characters.find((c) => c.kind === "pc" && c.id === shown.id)}
+            edge={state.edge.find((e) => e.id === shown.id)}
+            initialTab={sheetTab}
+            onTab={setSheetTab}
+            onClose={() => setSheetId(null)}
+          />
         )}
       </div>
       </TestModeContext.Provider>

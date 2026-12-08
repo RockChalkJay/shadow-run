@@ -1,5 +1,6 @@
 import { MAX_MISSION, type GmStatus, type SessionInfo, type TranscriptEntry } from "@shadow-run/shared";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { useModal } from "./modal";
 import { Tip } from "./Rail";
 
 export type SessionMarker = Extract<TranscriptEntry, { kind: "session" }>;
@@ -46,8 +47,6 @@ export function SessionPill({ session, block, expanded, onAsk, buttonRef }: {
   );
 }
 
-const FOCUSABLE = "button:not(:disabled)";
-
 /**
  * The question before the story is saved. Focus starts on "Cancel" (the safe answer), Tab stays inside, Esc closes, and the page behind is
  * inert while it is open. The dialog stays up after "Save progress" until the server moves the session on, so a refusal can be shown here.
@@ -65,30 +64,7 @@ export function WrapUpDialog({ error, connected, onConfirm, onClose }: {
   const refused = asked ? error : null;
   const waiting = asked && refused === null;
 
-  useEffect(() => {
-    const dialog = root.current;
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const behind = [...(dialog?.parentElement?.children ?? [])].filter((el) => el !== dialog && !el.hasAttribute("inert"));
-    for (const el of behind) el.setAttribute("inert", "");
-    keep.current?.focus();
-    return () => {
-      for (const el of behind) el.removeAttribute("inert");
-      if (before?.isConnected) before.focus();
-    };
-  }, []);
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
-      onClose();
-    } else if (e.key === "Tab") {
-      const items = [...(root.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
-      const first = items[0];
-      const last = items.at(-1);
-      if (!first || !last) return;
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    }
-  };
+  const onKeyDown = useModal(root, keep, onClose);
 
   return (
     <div className="modal" ref={root} role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={onKeyDown}>

@@ -24,6 +24,16 @@ describe("a tooltip", () => {
     expect(tip.className).not.toContain("open");
   });
 
+  it("keeps the Escape that closes it from closing what it sits in, and lets the next one through", async () => {
+    const outer = vi.fn();
+    render(<div onKeyDown={(e) => e.key === "Escape" && outer()}><Tip text="Explains itself">chip</Tip></div>);
+    await userEvent.tab();
+    await userEvent.keyboard("{Escape}");
+    expect(outer).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    expect(outer).toHaveBeenCalledTimes(1);
+  });
+
   it("opens on hover, and on tap, which focuses it", async () => {
     render(<Tip text="Explains itself">chip</Tip>);
     const tip = screen.getByRole("tooltip", { hidden: true });
@@ -38,6 +48,27 @@ describe("a tooltip", () => {
 
 describe("the party", () => {
   const render1 = (characters: CharacterView[], speaking = "kira", onSpeak = noop) => render(<PartyPanel party={party} characters={characters} edge={edge} speaking={speaking} onSpeak={onSpeak} />);
+
+  it("opens a character's sheet from their card, and their name still speaks as them", async () => {
+    const onSheet = vi.fn();
+    const onSpeak = vi.fn();
+    render(<PartyPanel party={party} characters={[]} edge={edge} speaking="kira" onSpeak={onSpeak} onSheet={onSheet} />);
+    const open = screen.getByRole("button", { name: "Open Doc's sheet" });
+    expect(open.getAttribute("aria-haspopup")).toBe("dialog");
+    await userEvent.click(open);
+    expect(onSheet).toHaveBeenCalledWith("doc");
+    await userEvent.click(screen.getByRole("button", { name: "Doc" }));
+    expect(onSpeak).toHaveBeenCalledWith("doc");
+  });
+
+  it("offers each card's sheet in a fight too", async () => {
+    const onSheet = vi.fn();
+    const combat = { round: 1, order: [{ score: 12, members: [{ kind: "pc", id: "kira" }] }] } as CombatState;
+    render(<Rail party={party} characters={[]} edge={edge} combat={combat} speaking="kira" onSpeak={noop} onSheet={onSheet} />);
+    await userEvent.click(screen.getByRole("button", { name: "Open Kira's sheet" }));
+    await userEvent.click(screen.getByRole("button", { name: "Open Doc's sheet" }));
+    expect(onSheet.mock.calls).toEqual([["kira"], ["doc"]]);
+  });
 
   it("shows each character's tracks with their numbers, and their Edge", () => {
     render1([view({ id: "kira", name: "Kira", monitor: { ...monitor, physical: 4, stun: 2 } }), view({ id: "doc", name: "Doc" })]);

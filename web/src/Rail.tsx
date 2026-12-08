@@ -7,6 +7,7 @@ import { EdgeMenu, EdgeTableContext } from "./EdgeMenu";
 /**
  * A word or chip that explains itself on hover, keyboard focus or tap. The text is always in the page, so a screen reader reads it with the chip.
  * Around something that is already focusable (a button), pass `focusable={false}` so there is one tab stop, and `id` so the button can point at the text with aria-describedby.
+ * Escape closes an open tooltip and goes no further, so it does not also close a dialog the tooltip is in.
  */
 export function Tip({ text, children, className = "", focusable = true, id }: { text: string; children: React.ReactNode; className?: string; focusable?: boolean; id?: string }) {
   const generated = useId();
@@ -20,7 +21,7 @@ export function Tip({ text, children, className = "", focusable = true, id }: { 
       onMouseLeave={() => setOpen(false)}
       onFocus={() => setOpen(true)}
       onBlur={() => setOpen(false)}
-      onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+      onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } }}
     >
       {children}
       <span id={textId} role="tooltip" className={`tip-text ${open ? "open" : ""}`}>{text}</span>
@@ -33,6 +34,7 @@ const icon = {
   warn: <><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.5" /></>,
   skull: <><circle cx="12" cy="11" r="8" /><path d="M9 19v3h6v-3M9 11h.01M15 11h.01" /></>,
   ok: <path d="M5 12l5 5 9-10" />,
+  sheet: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></>,
 };
 function Icon({ name }: { name: keyof typeof icon }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true">{icon[name]}</svg>;
@@ -110,7 +112,7 @@ function BonusTag({ place }: { place: Place | undefined }) {
   return <Tip className="tag edge" text="Edge bought extra initiative, which counts from the next round.">+{place.bonus} initiative next round</Tip>;
 }
 
-export function PartyCard({ sheet, view, edge, speaking, onSpeak, place }: { sheet: CharacterSheet; view: CharacterView | undefined; edge: EdgeView | undefined; speaking: boolean; onSpeak: (id: string) => void; place?: Place | undefined }) {
+export function PartyCard({ sheet, view, edge, speaking, onSpeak, onSheet, place }: { sheet: CharacterSheet; view: CharacterView | undefined; edge: EdgeView | undefined; speaking: boolean; onSpeak: (id: string) => void; onSheet?: ((id: string) => void) | undefined; place?: Place | undefined }) {
   const status = view?.status ?? "active";
   return (
     <div className={`pcard ${status} ${speaking ? "speaking" : ""}`}>
@@ -119,6 +121,11 @@ export function PartyCard({ sheet, view, edge, speaking, onSpeak, place }: { she
         <button className="name" aria-pressed={speaking} title={`Speak as ${sheet.name}`} onClick={() => onSpeak(sheet.id)}>{sheet.name}</button>
         <span className="meta">{sheet.metatype}</span>
         {view && <StatusChip status={status} />}
+        {onSheet && (
+          <button className="open-sheet" aria-haspopup="dialog" aria-label={`Open ${sheet.name}'s sheet`} onClick={() => onSheet(sheet.id)}>
+            <Icon name="sheet" /> Sheet
+          </button>
+        )}
       </div>
       {view && <Tracks character={view} />}
       <div className="tags">
@@ -191,14 +198,16 @@ export function GroupRow({ label, members, place }: { label: string; members: Ch
   );
 }
 
+type Props = { party: CharacterSheet[]; characters: CharacterView[]; edge: EdgeView[]; speaking: string | undefined; onSpeak: (id: string) => void; onSheet?: ((id: string) => void) | undefined };
+
 // ---- out of a fight --------------------------------------------------------------------------
 
-export function PartyPanel({ party, characters, edge, speaking, onSpeak }: { party: CharacterSheet[]; characters: CharacterView[]; edge: EdgeView[]; speaking: string | undefined; onSpeak: (id: string) => void }) {
+export function PartyPanel({ party, characters, edge, speaking, onSpeak, onSheet }: Props) {
   return (
     <section aria-label="Party">
       <h4>PARTY</h4>
       {party.map((sheet) => (
-        <PartyCard key={sheet.id} sheet={sheet} view={characters.find((c) => c.kind === "pc" && c.id === sheet.id)} edge={edge.find((e) => e.id === sheet.id)} speaking={speaking === sheet.id} onSpeak={onSpeak} />
+        <PartyCard key={sheet.id} sheet={sheet} view={characters.find((c) => c.kind === "pc" && c.id === sheet.id)} edge={edge.find((e) => e.id === sheet.id)} speaking={speaking === sheet.id} onSpeak={onSpeak} onSheet={onSheet} />
       ))}
     </section>
   );
@@ -217,18 +226,17 @@ export function OppositionPanel({ characters }: { characters: CharacterView[] })
 
 // ---- in a fight ------------------------------------------------------------------------------
 
-type Props = { party: CharacterSheet[]; characters: CharacterView[]; edge: EdgeView[]; speaking: string | undefined; onSpeak: (id: string) => void };
 
 /**
  * A fight is one list in acting order: each side's card, or a group of grunts as one row, with its place on it. Anyone
  * the GM has put on the table who is not in the order follows.
  */
-export function FightList({ combat, party, characters, edge, speaking, onSpeak }: Props & { combat: CombatState }) {
+export function FightList({ combat, party, characters, edge, speaking, onSpeak, onSheet }: Props & { combat: CombatState }) {
   const find = (m: { kind: "pc" | "npc"; id: string }) => characters.find((c) => c.kind === m.kind && c.id === m.id);
   const inOrder = new Set(combat.order.flatMap((e) => e.members.map((m) => `${m.kind}:${m.id}`)));
   const sheetCard = (id: string, place?: Place) => {
     const sheet = party.find((p) => p.id === id);
-    return sheet && <PartyCard key={`pc:${id}`} sheet={sheet} view={find({ kind: "pc", id })} edge={edge.find((e) => e.id === id)} speaking={speaking === id} onSpeak={onSpeak} place={place} />;
+    return sheet && <PartyCard key={`pc:${id}`} sheet={sheet} view={find({ kind: "pc", id })} edge={edge.find((e) => e.id === id)} speaking={speaking === id} onSpeak={onSpeak} onSheet={onSheet} place={place} />;
   };
 
   return (
