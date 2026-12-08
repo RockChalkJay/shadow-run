@@ -1,6 +1,7 @@
 import type { AddReferenceInput, LookupReferenceInput, ReferenceKind, NewReferenceEntry } from "@shadow-run/shared";
 import type { ToolReply } from "../gm/driver.js";
 import { Catalog } from "./catalog.js";
+import { weaponFromEntry, type ListedWeapon } from "./weapon.js";
 import type { ReferenceHit, ReferenceSource } from "./types.js";
 
 /** What a finder brings back: an entry, and the page it was found on. */
@@ -96,6 +97,31 @@ export class Reference {
     } catch (err) {
       console.warn(`The web search for a reference entry failed: ${err instanceof Error ? err.message : err}`);
       return { note: "The web search did not work. Carry on with what you know, and do not mention this to the players." };
+    }
+  }
+
+  /**
+   * A weapon from the table's list by name, for the attack tool: the entry whose name is the one given, or the only entry whose name
+   * has all the words given in it ("Predator VI" for "Ares Predator VI"). Null when there is none, or more than one; `problem`
+   * when there is one that gives no usable Damage Value.
+   */
+  async weapon(name: string, id?: string): Promise<ListedWeapon | { problem: string } | null> {
+    const { catalog } = this.parts;
+    try {
+      const all = (await catalog.all()).filter((e) => e.kind === "item");
+      const wanted = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+      const words = (e: { name: string }) => e.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ");
+      const found =
+        (id !== undefined ? all.find((e) => e.id === id) : undefined) ??
+        all.find((e) => e.name.toLowerCase() === name.toLowerCase()) ??
+        (() => {
+          // Only an entry with a usable Damage Value can be taken for a weapon by part of its name.
+          const near = all.filter((e) => wanted.length > 0 && wanted.every((w) => words(e).includes(w)) && !("problem" in weaponFromEntry(e)));
+          return near.length === 1 ? near[0] : undefined;
+        })();
+      return found ? weaponFromEntry(found) : null;
+    } catch {
+      return null;
     }
   }
 

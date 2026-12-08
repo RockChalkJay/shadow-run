@@ -18,8 +18,8 @@ The server checks a sheet when it starts. A misspelled field, or a number outsid
 | Qualities | `qualities`: text, or a list of `{ name, rating, notes, type }` with `type` `positive` or `negative` |
 | IDs / Lifestyles / Currency | `lifestyle`: `primary`, `nuyen`, `licenses`, `fakeIds` |
 | Contacts | `contacts`: `{ name, loyalty, connection, notes }` |
-| Ranged Weapons | `rangedWeapons`: `{ name, damage: { value, type }, mode, ranges: { close, near, far, extreme }, ammo, notes, primary }` |
-| Melee Weapons | `meleeWeapons`: `{ name, damage: { value, type }, close, notes, primary }` |
+| Ranged Weapons | `rangedWeapons`: `{ name, reference, damage: { value, type }, mode, ranges: { close, near, far, extreme }, ammo, notes, primary }` |
+| Melee Weapons | `meleeWeapons`: `{ name, reference, damage: { value, type }, close, notes, primary }` |
 | Armor | `armor`: `{ name, rating, notes, primary }` |
 | Core Combat Info | the entry marked `"primary": true` in each of the three lists above; at most one in each |
 | Augmentations | `augmentations`: `{ name, rating, notes, essence }` |

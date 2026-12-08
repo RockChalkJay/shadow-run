@@ -114,6 +114,8 @@ const attackRating = z.number().int().min(0).max(40).optional();
 
 export const RangedWeapon = z.strictObject({
   name: label,
+  /** The table's list entry (its id or its name) whose Damage Value and Attack Ratings an attack with this weapon uses. */
+  reference: z.string().max(120).optional(),
   damage: WeaponDamage,
   mode: z.string().max(30).optional(),
   ranges: z.strictObject({ close: attackRating, near: attackRating, far: attackRating, extreme: attackRating }).optional(),
@@ -126,6 +128,8 @@ export type RangedWeapon = z.infer<typeof RangedWeapon>;
 
 export const MeleeWeapon = z.strictObject({
   name: label,
+  /** The table's list entry (its id or its name) whose Damage Value and Attack Rating an attack with this weapon uses. */
+  reference: z.string().max(120).optional(),
   damage: WeaponDamage,
   close: attackRating,
   notes: note.optional(),

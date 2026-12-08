@@ -69,8 +69,8 @@ export function describeCharacter(sheet: CharacterSheet): string {
   }
   parts.push(...personal(sheet));
   parts.push(...listed("Knowledge and languages", sheet.knowledge, (k) => `${k.name} ${k.rating}${k.type === "language" ? " (language)" : ""}`));
-  parts.push(...listed("Ranged weapons", sheet.rangedWeapons, (w) => [`${w.name}${w.primary ? " (primary)" : ""} ${damage(w.damage)}`, w.mode, w.ranges ? `Attack Rating ${ranges(w.ranges)}` : undefined, w.ammo ? `ammo ${w.ammo}` : undefined, w.notes ? short(w.notes) : undefined].filter(Boolean).join(", ")));
-  parts.push(...listed("Melee weapons", sheet.meleeWeapons, (w) => [`${w.name}${w.primary ? " (primary)" : ""} ${damage(w.damage)}`, w.close !== undefined ? `Attack Rating ${w.close}` : undefined, w.notes ? short(w.notes) : undefined].filter(Boolean).join(", ")));
+  parts.push(...listed("Ranged weapons", sheet.rangedWeapons, (w) => [`${w.name}${w.primary ? " (primary)" : ""} ${damage(w.damage)}`, w.reference ? `the table's list entry ${w.reference}` : undefined, w.mode, w.ranges ? `Attack Rating ${ranges(w.ranges)}` : undefined, w.ammo ? `ammo ${w.ammo}` : undefined, w.notes ? short(w.notes) : undefined].filter(Boolean).join(", ")));
+  parts.push(...listed("Melee weapons", sheet.meleeWeapons, (w) => [`${w.name}${w.primary ? " (primary)" : ""} ${damage(w.damage)}`, w.reference ? `the table's list entry ${w.reference}` : undefined, w.close !== undefined ? `Attack Rating ${w.close}` : undefined, w.notes ? short(w.notes) : undefined].filter(Boolean).join(", ")));
   parts.push(...listed("Armor", sheet.armor, (a) => `${a.name}${a.primary ? " (primary)" : ""} ${a.rating}${a.notes ? ` (${short(a.notes)})` : ""}`));
   parts.push(...listed("Augmentations", sheet.augmentations, (a) => `${named(a)}${a.essence !== undefined ? `, Essence ${a.essence}` : ""}`));
   parts.push(...listed("Spells and complex forms", sheet.spells, (sp) => `${sp.name} (${[sp.kind, sp.typeTarget, sp.range, sp.duration, sp.drain ? `drain ${sp.drain}` : undefined].filter(Boolean).join(", ")})`));

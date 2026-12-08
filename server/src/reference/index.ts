@@ -10,6 +10,7 @@ export * from "./prompts.js";
 export * from "./reference.js";
 export * from "./seed.js";
 export * from "./types.js";
+export * from "./weapon.js";
 export * from "./webFinder.js";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
