@@ -112,6 +112,10 @@ function BonusTag({ place }: { place: Place | undefined }) {
   return <Tip className="tag edge" text="Edge bought extra initiative, which counts from the next round.">+{place.bonus} initiative next round</Tip>;
 }
 
+/** What a character's Edge chip says about their points and rank. */
+export const edgeHelp = (edge: EdgeView) =>
+  `${edge.points} Edge ${edge.points === 1 ? "point" : "points"} on hand; Edge rank ${edge.rank}, which a session starts with.${edge.spentThisRound ? " Edge is already spent this round." : ""}`;
+
 export function PartyCard({ sheet, view, edge, speaking, onSpeak, onSheet, place }: { sheet: CharacterSheet; view: CharacterView | undefined; edge: EdgeView | undefined; speaking: boolean; onSpeak: (id: string) => void; onSheet?: ((id: string) => void) | undefined; place?: Place | undefined }) {
   const status = view?.status ?? "active";
   return (
@@ -122,7 +126,7 @@ export function PartyCard({ sheet, view, edge, speaking, onSpeak, onSheet, place
         <span className="meta">{sheet.metatype}</span>
         {view && <StatusChip status={status} />}
         {onSheet && (
-          <button className="open-sheet" aria-haspopup="dialog" aria-label={`Open ${sheet.name}'s sheet`} onClick={() => onSheet(sheet.id)}>
+          <button className="open-sheet" data-sheet={sheet.id} aria-haspopup="dialog" aria-label={`Open ${sheet.name}'s sheet`} onClick={() => onSheet(sheet.id)}>
             <Icon name="sheet" /> Sheet
           </button>
         )}
@@ -135,7 +139,7 @@ export function PartyCard({ sheet, view, edge, speaking, onSpeak, onSheet, place
           </Tip>
         )}
         {edge && (
-          <Tip className="tag edge" text={`${edge.points} Edge ${edge.points === 1 ? "point" : "points"} on hand; Edge rank ${edge.rank}, which a session starts with.${edge.spentThisRound ? " Edge is already spent this round." : ""}`}>
+          <Tip className="tag edge" text={edgeHelp(edge)}>
             <Icon name="bolt" /> Edge {edge.points}
           </Tip>
         )}

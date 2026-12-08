@@ -1,7 +1,7 @@
 import { SKILL_NAMES, sheetStats, type CharacterSheet, type CharacterView, type EdgeView, type Skill } from "@shadow-run/shared";
 import { useId, useRef, useState } from "react";
 import { useModal } from "./modal";
-import { Tip, Tracks } from "./Rail";
+import { edgeHelp, Tip, Tracks } from "./Rail";
 
 export type SheetTab = "overview" | "combat" | "gear" | "magic" | "life" | "story";
 
@@ -42,7 +42,8 @@ export function SheetDialog({ sheet, view, edge, initialTab = "overview", onTab,
   const current = tabs.find((t) => t.id === chosen) ?? tabs[0]!;
   const root = useRef<HTMLDivElement>(null);
   const selected = useRef<HTMLButtonElement | null>(null);
-  const onKeyDown = useModal(root, selected, onClose);
+  // A fight starting while the sheet is open replaces the side panel's cards, and with them the button that opened it.
+  const onKeyDown = useModal(root, selected, onClose, () => [...document.querySelectorAll<HTMLElement>("[data-sheet]")].find((b) => b.dataset.sheet === sheet.id) ?? null);
   const id = useId();
   const tabId = (t: SheetTab) => `${id}-tab-${t}`;
 
@@ -67,7 +68,7 @@ export function SheetDialog({ sheet, view, edge, initialTab = "overview", onTab,
             <h2 id={`${id}-title`}>{sheet.name}</h2>
             <p className="dim">{joined([sheet.metatype, sheet.player && `played by ${sheet.player}`, karmaLine(sheet)])}</p>
           </div>
-          <Tip className="tag edge" text={edge ? `${edge.points} Edge on hand of their rank of ${edge.rank}.` : `Edge rank ${sheet.attributes.edge}.`}>
+          <Tip className="tag edge" text={edge ? edgeHelp(edge) : `Edge rank ${sheet.attributes.edge}, which a session starts with.`}>
             Edge {edge ? `${edge.points}/${edge.rank}` : sheet.attributes.edge}
           </Tip>
           <button className="close" aria-label={`Close ${sheet.name}'s sheet`} onClick={onClose}>

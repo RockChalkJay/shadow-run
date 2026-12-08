@@ -4,10 +4,11 @@ const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), select:
 
 /**
  * What a modal dialog does: while it is open the page behind is inert and focus starts on `start`, Tab stays inside and Esc
- * calls `onClose`; when it goes, the page is given back and focus returns to where it was. The dialog must be rendered as a
- * direct child of the app's root, so its siblings are everything behind it. Returns the dialog's key handler.
+ * calls `onClose`; when it goes, the page is given back and focus returns to where it was, or to what `returnTo` finds when
+ * that element has left the page. The dialog must be rendered as a direct child of the app's root, so its siblings are
+ * everything behind it. Returns the dialog's key handler.
  */
-export function useModal(root: React.RefObject<HTMLElement | null>, start: React.RefObject<HTMLElement | null>, onClose: () => void) {
+export function useModal(root: React.RefObject<HTMLElement | null>, start: React.RefObject<HTMLElement | null>, onClose: () => void, returnTo?: () => HTMLElement | null) {
   useEffect(() => {
     const dialog = root.current;
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -17,6 +18,7 @@ export function useModal(root: React.RefObject<HTMLElement | null>, start: React
     return () => {
       for (const el of behind) el.removeAttribute("inert");
       if (before?.isConnected) before.focus();
+      else returnTo?.()?.focus();
     };
   }, []);
 

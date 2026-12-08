@@ -305,6 +305,14 @@ describe("a character's sheet on the table screen", () => {
     expect(document.activeElement).toBe(open);
   });
 
+  it("gives focus to the character's new Sheet button when a fight replaced the old one while the sheet was open", async () => {
+    await playing();
+    await userEvent.click(screen.getByRole("button", { name: "Open Kira's sheet" }));
+    socket().push({ type: "combat.updated", combat: { round: 1, order: [{ score: 12, members: [{ kind: "pc", id: "kira" }] }] } as never });
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open Kira's sheet" }));
+  });
+
   it("opens again on the tab it was left on", async () => {
     await playing();
     await userEvent.click(screen.getByRole("button", { name: "Open Kira's sheet" }));

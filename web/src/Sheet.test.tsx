@@ -42,6 +42,7 @@ describe("a character's sheet", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toContain("ork · played by Sam · Karma 6 (24 total)");
     expect(dialog.textContent).toContain("Edge 2/3");
+    expect(within(dialog).getAllByRole("tooltip", { hidden: true }).map((t) => t.textContent)).toContain("2 Edge points on hand; Edge rank 3, which a session starts with.");
   });
 
   it("has a tab for each part of the sheet, and none for a part with nothing in it", () => {
